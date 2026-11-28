@@ -1,0 +1,249 @@
+{
+  "_comment": "Templates for the `limits` value the mod sends with PATCH /api/v1/apps/<app>/data. Every time field is an offset in seconds relative to 'now'; a generator turns them into absolute epoch seconds right before sending. Shared source for the mod test, the script test and the README.",
+  "v": 1,
+  "variants": {
+    "both_windows": {
+      "measuredAt": 0,
+      "sentAt": 0,
+      "validUntil": 1500,
+      "windows": {
+        "five_hour": {
+          "pct": 42.5,
+          "resetsAt": 8100
+        },
+        "seven_day": {
+          "pct": 18,
+          "resetsAt": 432000
+        }
+      }
+    },
+    "seven_day_only": {
+      "measuredAt": 0,
+      "sentAt": 0,
+      "validUntil": 1500,
+      "windows": {
+        "seven_day": {
+          "pct": 36,
+          "resetsAt": 392400
+        }
+      }
+    },
+    "resets_at_missing": {
+      "measuredAt": 0,
+      "sentAt": 0,
+      "validUntil": 1500,
+      "windows": {
+        "five_hour": {
+          "pct": 61.2
+        },
+        "seven_day": {
+          "pct": 22,
+          "resetsAt": 432000
+        }
+      }
+    },
+    "resets_at_past": {
+      "measuredAt": 0,
+      "sentAt": 0,
+      "validUntil": 1500,
+      "windows": {
+        "five_hour": {
+          "pct": 88,
+          "resetsAt": -60
+        },
+        "seven_day": {
+          "pct": 40,
+          "resetsAt": 432000
+        }
+      }
+    }
+  },
+  "_comment_sessions": "Templates for the `sessions` value (v2): the state of each local Claude Code session. Times are offsets in seconds relative to 'now'; seq is sentAt in milliseconds. id is 6 characters of a hash of the session id, name (optional, only with the mod setting project_names) at most 7 ASCII capitals, digits, '-' or '_'. At most 5 entries, waiting before working before done. The names here are made up.",
+  "sessions_variants": {
+    "work": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "state": "work",
+          "since": -40
+        }
+      ]
+    },
+    "wait": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "name": "GARDEN",
+          "state": "wait",
+          "since": -5
+        }
+      ]
+    },
+    "done": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "state": "done",
+          "since": -300
+        }
+      ]
+    },
+    "mixed": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "p0w2lm",
+          "name": "GARDEN",
+          "state": "wait",
+          "since": -12
+        },
+        {
+          "id": "k3x9qa",
+          "name": "WEB",
+          "state": "work",
+          "since": -60
+        },
+        {
+          "id": "z81bcd",
+          "name": "NOTES",
+          "state": "work",
+          "since": -200
+        },
+        {
+          "id": "a7c4ee",
+          "state": "done",
+          "since": -30
+        },
+        {
+          "id": "m2n8rt",
+          "name": "API",
+          "state": "done",
+          "since": -900
+        }
+      ]
+    },
+    "empty": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": []
+    },
+    "expired": {
+      "sentAt": -800,
+      "validUntil": -80,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "state": "wait",
+          "since": -820
+        }
+      ]
+    }
+  },
+  "sessions_negative": {
+    "six_entries": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "q0x9qa",
+          "state": "work",
+          "since": 0
+        },
+        {
+          "id": "q1x9qa",
+          "state": "work",
+          "since": -10
+        },
+        {
+          "id": "q2x9qa",
+          "state": "work",
+          "since": -20
+        },
+        {
+          "id": "q3x9qa",
+          "state": "work",
+          "since": -30
+        },
+        {
+          "id": "q4x9qa",
+          "state": "work",
+          "since": -40
+        },
+        {
+          "id": "q5x9qa",
+          "state": "work",
+          "since": -50
+        }
+      ]
+    },
+    "unknown_state": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "state": "sleeping",
+          "since": -5
+        }
+      ]
+    },
+    "raw_session_id": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "9f1c2e4a-8d3b-4b6d-8e21-5a7c3d9b0f11",
+          "state": "work",
+          "since": -5
+        }
+      ]
+    },
+    "name_too_long": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "name": "GARDENING",
+          "state": "work",
+          "since": -5
+        }
+      ]
+    },
+    "name_not_ascii": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "name": "GÄRTEN",
+          "state": "work",
+          "since": -5
+        }
+      ]
+    },
+    "wrong_order": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "state": "work",
+          "since": -5
+        },
+        {
+          "id": "p0w2lm",
+          "state": "wait",
+          "since": -5
+        }
+      ]
+    }
+  }
+}

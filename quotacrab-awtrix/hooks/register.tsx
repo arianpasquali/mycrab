@@ -1,0 +1,582 @@
+// Claude Limits (mod "quotacrab-awtrix"): sends the Claude plan usage windows
+// to the Claude Limits app on an AWTRIX NG clock.
+// Unofficial fan project, not affiliated with or endorsed by Anthropic.
+//
+// Data flow: session.measure -> newest measurement in $.store (shared by all
+// sessions) -> PATCH http://<clock>/api/v1/apps/<app>/data with {"limits": ...}.
+// Since v2 each local session also keeps its state (works / waits for you / done)
+// under its own store key, and the PATCH carries {"sessions": ...} as well.
+// The payload format is documented in schema/sample.json.
+import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'
+
+const KINDS = ['five_hour', 'seven_day'] as const
+type Kind = (typeof KINDS)[number]
+type Win = { pct: number; resetsAt?: number }
+type Windows = Partial<Record<Kind, Win>>
+type Measurement = { measuredAt: number; windows: Windows }
+type Sent = { at: number; fingerprint: string; measuredAt: number }
+type Payload = { v: 1; measuredAt: number; sentAt: number; validUntil: number; windows: Windows }
+export type State = 'work' | 'wait' | 'done'
+type SessionEntry = { id: string; name?: string; state: State; since: number; seen: number }
+type SessionItem = { id: string; name?: string; state: State; since: number }
+type SessionsPayload = { v: 1; seq: number; sentAt: number; validUntil: number; list: SessionItem[] }
+type SentSessions = { at: number; fingerprint: string }
+
+const MEASUREMENT_KEY = 'measurement.v1'
+const SENT_KEY = 'sent.v1'
+const DIAG_KEY = 'diag.v1'
+const HEARTBEAT_MS = 10 * 60_000
+const TICK_MS = 60_000
+const DEBOUNCE_MS = 30_000
+const TIMEOUT_MS = 10_000
+const VALID_FOR_S = 25 * 60
+// Sessions: own key per session, refreshed every minute, dropped 3 minutes after the last sign of life.
+const SESSION_PREFIX = 'sess.'
+const SESSIONS_SENT_KEY = 'sentSessions.v2'
+const LAST_PATCH_KEY = 'lastPatch.v2'
+const SEEN_TTL_MS = 3 * 60_000
+const STALE_MS = 24 * 60 * 60_000
+const SESSIONS_VALID_S = 12 * 60
+const SESSIONS_HEARTBEAT_MS = 5 * 60_000
+const STATE_DEBOUNCE_MS = 10_000
+const THROTTLE_MS = 10_000
+const END_TIMEOUT_MS = 900
+const MAX_SESSIONS = 5
+const RANK: Record<State, number> = { wait: 0, work: 1, done: 2 }
+
+const seconds = (ms: number) => Math.floor(ms / 1000)
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+// Stage of the mood, the same thresholds as the clock script (lower bound included).
+export function stage(pct: number): number {
+  return pct >= 95 ? 5 : pct >= 75 ? 4 : pct >= 50 ? 3 : pct >= 25 ? 2 : 1
+}
+
+const sameWindow = (a?: number, b?: number) => a !== undefined && b !== undefined && Math.abs(a - b) < 120
+
+// The windows Claude Code reported, merged with the previous measurement: a window that
+// is missing now is kept while its reset is still ahead (Claude Code drops a window for a
+// moment, e.g. before the first reading); once its reset has passed it is gone.
+// Within one window the usage only grows: a lower value with the same reset time comes
+// from a session that last heard from the server earlier, and the higher one is kept.
+export function measure(rateLimits: readonly SessionRateLimit[], nowS: number, previous?: Measurement): Windows {
+  const windows: Windows = {}
+  for (const kind of KINDS) {
+    const limit = rateLimits.find(r => r.kind === kind)
+    if (limit !== undefined) {
+      const parsed = limit.resetsAt === undefined ? NaN : Date.parse(limit.resetsAt)
+      const win: Win = { pct: round1(limit.percentUsed) }
+      if (!Number.isNaN(parsed)) win.resetsAt = seconds(parsed)
+      const old = previous?.windows[kind]
+      if (old !== undefined && sameWindow(old.resetsAt, win.resetsAt) && old.pct > win.pct) win.pct = old.pct
+      windows[kind] = win
+      continue
+    }
+    const old = previous?.windows[kind]
+    if (old?.resetsAt !== undefined && old.resetsAt > nowS) windows[kind] = old
+  }
+  return windows
+}
+
+// Only windows that are still valid go out: a window whose reset has passed is never sent.
+export function validWindows(windows: Windows, nowS: number): Windows {
+  const valid: Windows = {}
+  for (const kind of KINDS) {
+    const win = windows[kind]
+    if (win !== undefined && (win.resetsAt === undefined || win.resetsAt > nowS)) valid[kind] = win
+  }
+  return valid
+}
+
+// What counts as a change: rounded percent, reset time to the minute, stage, set of windows.
+export function fingerprint(windows: Windows): string {
+  return KINDS.filter(k => windows[k] !== undefined)
+    .map(k => {
+      const w = windows[k] as Win
+      return `${k}:${Math.round(w.pct)}:${w.resetsAt === undefined ? '-' : Math.floor(w.resetsAt / 60)}:${stage(w.pct)}`
+    })
+    .join('|')
+}
+
+// Six characters from a hash of the session id: the raw id never leaves the Mac.
+export function shortId(sessionId: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < sessionId.length; i++) {
+    h ^= sessionId.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(36).padStart(6, '0').slice(-6)
+}
+
+const FOLD: Record<string, string> = { Ä: 'AE', Ö: 'OE', Ü: 'UE', ß: 'SS' }
+
+// Project name for the clock: last part of the project folder, ASCII capitals, at most 7
+// characters; a longer name keeps its last part after "-" or "_" (home-garden -> GARDEN).
+export function projectName(root: string): string | undefined {
+  const base = root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+  let name = base
+    .toUpperCase()
+    .replace(/[ÄÖÜß]/g, c => FOLD[c] ?? c)
+    .normalize('NFD')
+    .replace(/[^A-Z0-9_-]/g, '')
+  if (name.length > 7) {
+    const parts = name.split(/[-_]/).filter(p => p !== '')
+    name = parts[parts.length - 1] ?? name
+  }
+  name = name.slice(0, 7)
+  return name === '' ? undefined : name
+}
+
+// The entries the clock shows: alive ones, waiting first, then working, then done, newest first.
+export function sessionList(entries: readonly SessionEntry[], nowMs: number): SessionItem[] {
+  return entries
+    .filter(e => nowMs - e.seen <= SEEN_TTL_MS)
+    .sort((a, b) => RANK[a.state] - RANK[b.state] || b.since - a.since)
+    .slice(0, MAX_SESSIONS)
+    .map(e => (e.name === undefined ? { id: e.id, state: e.state, since: e.since } : { id: e.id, name: e.name, state: e.state, since: e.since }))
+}
+
+// What the clock would show differently: entries, their state and name (not the times).
+export function sessionsFingerprint(list: readonly SessionItem[]): string {
+  return list.map(e => `${e.id}:${e.state}:${e.name ?? ''}`).join('|')
+}
+
+// The state of one loaded copy of the module. A hot reload creates a new one and bumps
+// `generation`, so timers of the old copy stop sending.
+type Ctx = {
+  gen: number
+  address: string
+  app: string
+  inFlight: boolean
+  dirty: boolean
+  debounced: boolean
+  retries: number
+  retryPending: boolean
+  retried503: boolean
+  lastAttempt: number
+  isLocal?: boolean
+  names: boolean
+  stateDebounced: boolean
+  throttled: boolean
+  state?: { key: string; state: State }
+}
+
+// Quiet retries after a failed send: 30 s, then 2 min, then the normal pace (next change,
+// heartbeat). A 503 (clock busy) is retried once after its Retry-After.
+const RETRY_MS = [30_000, 120_000]
+// Status codes that a retry does not fix (wrong address, script missing, bad request).
+const PERMANENT = new Set([400, 401, 403, 404, 405, 415, 422])
+
+let generation = 0
+
+// Last events for /clock-limits-status and for debugging; never shown in the chat by itself.
+async function note($: EngineInterface, entry: Record<string, unknown>): Promise<void> {
+  try {
+    const old = ((await $.store.get(DIAG_KEY)) ?? {}) as Record<string, unknown>
+    await $.store.set(DIAG_KEY, { ...old, ...entry, at: await $.clock.now() })
+  } catch {
+    // Diagnostics are optional.
+  }
+}
+
+async function isLocalSession($: EngineInterface, ctx: Ctx): Promise<boolean> {
+  if (ctx.isLocal === undefined) {
+    try {
+      ctx.isLocal = (await $.session.info()).isHosted !== true
+    } catch {
+      ctx.isLocal = false
+    }
+  }
+  return ctx.isLocal
+}
+
+async function fetchWithTimeout($: EngineInterface, url: string, body: string, timeoutMs: number) {
+  let timer: { cancel: () => void } | undefined
+  const timeout = new Promise<undefined>(resolve => {
+    timer = $.clock.after(timeoutMs, () => resolve(undefined))
+  })
+  try {
+    return await Promise.race([
+      $.http.fetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }),
+      timeout,
+    ])
+  } finally {
+    timer?.cancel()
+  }
+}
+
+// All session entries in the store; entries of sessions gone for a day are removed
+// (and the keys of the measurement probe of plan step V2-1).
+async function readSessions($: EngineInterface, nowMs: number): Promise<SessionEntry[]> {
+  const out: SessionEntry[] = []
+  for (const key of await $.store.keys()) {
+    if (key.startsWith('probe.')) {
+      await $.store.delete(key)
+      continue
+    }
+    if (!key.startsWith(SESSION_PREFIX)) continue
+    const entry = (await $.store.get(key)) as SessionEntry | undefined
+    if (entry === undefined || typeof entry.seen !== 'number') continue
+    if (nowMs - entry.seen > STALE_MS) await $.store.delete(key)
+    else out.push(entry)
+  }
+  return out
+}
+
+type SendOptions = { immediate?: boolean; timeoutMs?: number }
+
+// One PATCH with what the clock lacks: `limits` when its fingerprint changed or its
+// heartbeat (10 min) is due, `sessions` when the visible list changed or its heartbeat
+// (5 min) is due. At most one successful PATCH per 10 s over all sessions, because every
+// PATCH restarts the script on the clock; `immediate` (session end) skips that limit.
+async function send($: EngineInterface, ctx: Ctx, opts: SendOptions = {}): Promise<void> {
+  if (ctx.gen !== generation || ctx.address === '') return
+  if (ctx.inFlight) {
+    if (opts.immediate !== true) ctx.dirty = true
+    return
+  }
+  ctx.inFlight = true
+  try {
+    if (!(await isLocalSession($, ctx))) return
+    const nowMs = await $.clock.now()
+    const nowS = seconds(nowMs)
+    if (opts.immediate !== true) {
+      const last = Number((await $.store.get(LAST_PATCH_KEY)) ?? 0)
+      if (nowMs - last < THROTTLE_MS) {
+        scheduleThrottled($, ctx, THROTTLE_MS - (nowMs - last))
+        return
+      }
+    }
+
+    let limits: Payload | undefined
+    let fp = ''
+    const m = (await $.store.get(MEASUREMENT_KEY)) as Measurement | undefined
+    const sent = (await $.store.get(SENT_KEY)) as Sent | undefined
+    if (m !== undefined && (sent === undefined || m.measuredAt >= sent.measuredAt)) {
+      const windows = validWindows(m.windows, nowS)
+      if (Object.keys(windows).length > 0) {
+        fp = fingerprint(windows)
+        const due = sent === undefined || sent.fingerprint !== fp || nowMs - sent.at >= HEARTBEAT_MS
+        if (due) limits = { v: 1, measuredAt: m.measuredAt, sentAt: nowS, validUntil: nowS + VALID_FOR_S, windows }
+      }
+    }
+
+    const list = sessionList(await readSessions($, nowMs), nowMs)
+    const sfp = sessionsFingerprint(list)
+    const sSent = (await $.store.get(SESSIONS_SENT_KEY)) as SentSessions | undefined
+    const sessionsDue =
+      sSent === undefined ? list.length > 0 : sSent.fingerprint !== sfp || (list.length > 0 && nowMs - sSent.at >= SESSIONS_HEARTBEAT_MS)
+
+    if (limits === undefined && !sessionsDue) return
+    const body: { limits?: Payload; sessions?: SessionsPayload } = {}
+    if (limits !== undefined) body.limits = limits
+    if (sessionsDue) body.sessions = { v: 1, seq: nowMs, sentAt: nowS, validUntil: nowS + SESSIONS_VALID_S, list }
+
+    const url = `http://${ctx.address}/api/v1/apps/${encodeURIComponent(ctx.app)}/data`
+    ctx.lastAttempt = nowMs
+    const response = await fetchWithTimeout($, url, JSON.stringify(body), opts.timeoutMs ?? TIMEOUT_MS)
+    const status = response === undefined ? 'timeout' : response.status
+    const what = { status, limits: limits === undefined ? undefined : fp, sessions: sessionsDue ? sfp : undefined, at: nowMs }
+    if (response?.ok === true) {
+      await $.store.set(LAST_PATCH_KEY, nowMs)
+      if (limits !== undefined && m !== undefined) await $.store.set(SENT_KEY, { at: nowMs, fingerprint: fp, measuredAt: m.measuredAt })
+      if (sessionsDue) await $.store.set(SESSIONS_SENT_KEY, { at: nowMs, fingerprint: sfp })
+      ctx.retries = 0
+      ctx.retried503 = false
+      await note($, { lastSend: what })
+    } else {
+      await note($, { lastSend: what, lastError: { status, at: nowMs } })
+      if (opts.immediate !== true) scheduleRetry($, ctx, response)
+    }
+  } catch (error) {
+    // Silent: retried quietly, then the next change or heartbeat tries again.
+    await note($, { lastError: { status: 'error', message: String(error).slice(0, 200), at: await $.clock.now() } })
+    if (opts.immediate !== true) scheduleRetry($, ctx, undefined)
+  } finally {
+    ctx.inFlight = false
+    if (ctx.dirty) {
+      ctx.dirty = false
+      void send($, ctx)
+    }
+  }
+}
+
+// A retry finds out by itself what the clock still lacks (nothing is stored as sent).
+function scheduleRetry($: EngineInterface, ctx: Ctx, response: { status: number; headers: Record<string, string> } | undefined): void {
+  if (ctx.retryPending) return
+  if (response !== undefined && PERMANENT.has(response.status)) return
+  let wait: number | undefined
+  if (response?.status === 503 && !ctx.retried503) {
+    ctx.retried503 = true
+    const after = Number(response.headers['retry-after'] ?? response.headers['Retry-After'] ?? 2)
+    wait = (Number.isFinite(after) && after > 0 ? after : 2) * 1000
+  } else if (ctx.retries < RETRY_MS.length) {
+    wait = RETRY_MS[ctx.retries]
+    ctx.retries += 1
+  }
+  if (wait === undefined) {
+    ctx.retries = 0
+    ctx.retried503 = false
+    return
+  }
+  ctx.retryPending = true
+  $.clock.after(wait, () => {
+    ctx.retryPending = false
+    void send($, ctx)
+  })
+}
+
+function scheduleThrottled($: EngineInterface, ctx: Ctx, waitMs: number): void {
+  if (ctx.throttled) return
+  ctx.throttled = true
+  $.clock.after(waitMs, () => {
+    ctx.throttled = false
+    void send($, ctx)
+  })
+}
+
+function scheduleSend($: EngineInterface, ctx: Ctx): void {
+  if (ctx.debounced) return
+  ctx.debounced = true
+  $.clock.after(DEBOUNCE_MS, () => {
+    ctx.debounced = false
+    void send($, ctx)
+  })
+}
+
+function scheduleStateSend($: EngineInterface, ctx: Ctx): void {
+  if (ctx.stateDebounced) return
+  ctx.stateDebounced = true
+  $.clock.after(STATE_DEBOUNCE_MS, () => {
+    ctx.stateDebounced = false
+    void send($, ctx)
+  })
+}
+
+// This session's state under its own key (no other session writes it). The session id is
+// read anew each time, because /clear starts a new one.
+async function setState($: EngineInterface, ctx: Ctx, state: State): Promise<void> {
+  try {
+    if (!(await isLocalSession($, ctx))) return
+    const sessionId = await $.session.id()
+    const key = SESSION_PREFIX + sessionId
+    if (ctx.state?.key === key && ctx.state.state === state) return
+    if (ctx.state !== undefined && ctx.state.key !== key) await $.store.delete(ctx.state.key)
+    const nowMs = await $.clock.now()
+    const entry: SessionEntry = { id: shortId(sessionId), state, since: seconds(nowMs), seen: nowMs }
+    if (ctx.names) {
+      const name = projectName(await $.session.root())
+      if (name !== undefined) entry.name = name
+    }
+    await $.store.set(key, entry)
+    ctx.state = { key, state }
+    scheduleStateSend($, ctx)
+  } catch {
+    // The next event tries again.
+  }
+}
+
+// Every minute: this session is still alive.
+async function refreshSeen($: EngineInterface, ctx: Ctx): Promise<void> {
+  if (ctx.state === undefined) return
+  const key = SESSION_PREFIX + (await $.session.id())
+  if (key !== ctx.state.key) {
+    // /clear: the old entry goes, the new session gets one with its first turn.
+    await $.store.delete(ctx.state.key)
+    ctx.state = undefined
+    scheduleStateSend($, ctx)
+    return
+  }
+  const entry = (await $.store.get(key)) as SessionEntry | undefined
+  if (entry !== undefined) await $.store.set(key, { ...entry, seen: await $.clock.now() })
+}
+
+async function heartbeat($: EngineInterface, ctx: Ctx): Promise<void> {
+  try {
+    await refreshSeen($, ctx)
+    if (ctx.retryPending || ctx.address === '') return
+    const now = await $.clock.now()
+    // limits: 10 minutes after the last successful send of any session, and never sooner
+    // than 10 minutes after this session's own last attempt (retries have their own pace).
+    const sent = (await $.store.get(SENT_KEY)) as Sent | undefined
+    const limitsDue = now - Math.max(sent?.at ?? 0, ctx.lastAttempt) >= HEARTBEAT_MS
+    // sessions: every 5 minutes while the list is not empty, and when it changed (an entry expired).
+    const list = sessionList(await readSessions($, now), now)
+    const sSent = (await $.store.get(SESSIONS_SENT_KEY)) as SentSessions | undefined
+    const sessionsDue =
+      sSent !== undefined && (sSent.fingerprint !== sessionsFingerprint(list) || (list.length > 0 && now - sSent.at >= SESSIONS_HEARTBEAT_MS))
+    if (limitsDue || sessionsDue) await send($, ctx)
+  } catch {
+    // Next tick tries again.
+  }
+}
+
+// Session end: the own entry goes at once, and one quick attempt tells the clock.
+async function endSession($: EngineInterface, ctx: Ctx): Promise<void> {
+  try {
+    if (ctx.state === undefined) return
+    await $.store.delete(ctx.state.key)
+    ctx.state = undefined
+    if (!ctx.inFlight) await send($, ctx, { immediate: true, timeoutMs: END_TIMEOUT_MS })
+  } catch {
+    // The entry would expire after 3 minutes anyway.
+  }
+}
+
+async function recordMeasurement($: EngineInterface, ctx: Ctx, rateLimits: readonly SessionRateLimit[]): Promise<void> {
+  try {
+    const nowS = seconds(await $.clock.now())
+    const previous = (await $.store.get(MEASUREMENT_KEY)) as Measurement | undefined
+    const windows = measure(rateLimits, nowS, previous)
+    await $.store.set(MEASUREMENT_KEY, { measuredAt: nowS, windows })
+    scheduleSend($, ctx)
+  } catch {
+    // Measuring again with the next turn.
+  }
+}
+
+// True while no measurement is stored, or when this session's reading would change the
+// stored one (another session stored an older, lower value, for example).
+async function differsFromStore($: EngineInterface, rateLimits: readonly SessionRateLimit[]): Promise<boolean> {
+  try {
+    const stored = (await $.store.get(MEASUREMENT_KEY)) as Measurement | undefined
+    if (stored === undefined) return true
+    const nowS = seconds(await $.clock.now())
+    return fingerprint(measure(rateLimits, nowS, stored)) !== fingerprint(stored.windows)
+  } catch {
+    return false
+  }
+}
+
+// At session start (and after a hot reload) the session may already know the windows.
+async function takeCurrentUsage($: EngineInterface, ctx: Ctx): Promise<void> {
+  try {
+    const usage = await $.session.usage({ breakdown: 'summary' })
+    await note($, { start: { address: ctx.address !== '', app: ctx.app, windows: usage.rateLimits.length } })
+    if (usage.rateLimits.length > 0) await recordMeasurement($, ctx, usage.rateLimits)
+  } catch {
+    // The next session.measure measures.
+  }
+}
+
+function startHeartbeat($: EngineInterface, ctx: Ctx): void {
+  try {
+    $.clock.every(TICK_MS, () => void heartbeat($, ctx))
+  } catch {
+    // Without the timer only changes are sent.
+  }
+}
+
+const STATUS_COMMAND = 'clock-limits-status'
+
+async function registerStatusCommand($: EngineInterface): Promise<void> {
+  try {
+    await $.command.register({
+      name: STATUS_COMMAND,
+      description: 'Claude Limits: what the mod last sent to the AWTRIX clock and the windows Claude Code reports',
+      immediate: true,
+    })
+  } catch {
+    // Sending works without the command.
+  }
+}
+
+const iso = (ms: unknown) => (typeof ms === 'number' ? new Date(ms).toISOString() : 'never')
+
+async function statusText($: EngineInterface, ctx: Ctx): Promise<string> {
+  const lines: string[] = []
+  lines.push(`Clock: ${ctx.address === '' ? 'no address set, nothing is sent' : ctx.address}, app ${ctx.app}`)
+  lines.push(`This session: ${ctx.state?.state ?? 'no state yet'}; project names ${ctx.names ? 'sent' : 'not sent'}`)
+  try {
+    const sent = (await $.store.get(SENT_KEY)) as Sent | undefined
+    const diag = ((await $.store.get(DIAG_KEY)) ?? {}) as Record<string, any>
+    const m = (await $.store.get(MEASUREMENT_KEY)) as Measurement | undefined
+    lines.push(`Last successful send: ${iso(sent?.at)}${sent === undefined ? '' : ` (${sent.fingerprint})`}`)
+    const err = diag.lastError
+    lines.push(`Last error: ${err === undefined ? 'none' : `${err.status} at ${iso(err.at)}${err.message ? `, ${err.message}` : ''}`}`)
+    lines.push(`Stored measurement: ${m === undefined ? 'none' : `${JSON.stringify(m.windows)}, measured ${iso(m.measuredAt * 1000)}`}`)
+    const now = await $.clock.now()
+    lines.push(`Sessions the clock gets: ${JSON.stringify(sessionList(await readSessions($, now), now))}`)
+  } catch {
+    lines.push('Store not readable.')
+  }
+  try {
+    const usage = await $.session.usage({ breakdown: 'summary' })
+    lines.push(`Reported now by Claude Code (rateLimits): ${usage.rateLimits.length === 0 ? 'none yet' : JSON.stringify(usage.rateLimits)}`)
+  } catch {
+    lines.push('Reported now by Claude Code: not readable.')
+  }
+  return lines.join('\n')
+}
+
+export const register: Register = (on, options) => {
+  const ctx: Ctx = {
+    gen: ++generation,
+    address: String(options.clock_address ?? '').trim(),
+    app: String(options.app_name ?? 'ClaudeLimits').trim() || 'ClaudeLimits',
+    inFlight: false,
+    dirty: false,
+    debounced: false,
+    retries: 0,
+    retryPending: false,
+    retried503: false,
+    lastAttempt: 0,
+    names: options.project_names === true || options.project_names === 'true',
+    stateDebounced: false,
+    throttled: false,
+  }
+  const main = (e: unknown) => (e as { agentId?: string }).agentId === undefined
+
+  on('session.start', async ($, e, next) => {
+    const started = await next(e)
+    startHeartbeat($, ctx)
+    await registerStatusCommand($)
+    await takeCurrentUsage($, ctx)
+    return started
+  })
+
+  // A new measurement when a window moved, and also while none is stored yet: a window
+  // that does not move never shows up in `changed` after the first reading. Every reading
+  // also checks whether the clock still lacks the current state (e.g. after a failed send).
+  on('session.measure', async ($, e, next) => {
+    const result = await next(e)
+    if (e.rateLimits.length > 0 && (e.changed.includes('rateLimits') || (await differsFromStore($, e.rateLimits))))
+      await recordMeasurement($, ctx, e.rateLimits)
+    else if (e.rateLimits.length > 0) scheduleSend($, ctx)
+    return result
+  })
+
+  on('command.run', { command: STATUS_COMMAND }, async $ => ({ text: await statusText($, ctx) })).catch(() => ({
+    text: 'Claude Limits: status not readable.',
+  }))
+
+  // Session states, measured in plan step V2-1 (logs/2026-11-28_v2-1_ereignis-messung.jsonl):
+  // works from the main loop's turn start until its end; waits while a permission dialog or
+  // a question is put to the person (PermissionRequest, also for AskUserQuestion); works
+  // again once that tool ran or was denied, or with the next permission check; done at the
+  // end of the main loop's turn. Subagent turns change nothing. No hook on tool.call or
+  // tool.run: such a hook turns off running tools in the background.
+  on('turn.start', async ($, e, next) => {
+    if (main(e)) await setState($, ctx, 'work')
+    return next(e)
+  })
+  // These hooks only watch: whatever fails, the verdict beneath stands unchanged.
+  on('tool.check', async ($, e, next) => {
+    const verdict = await next(e)
+    if (ctx.state?.state === 'wait') await setState($, ctx, 'work')
+    return verdict
+  }).catch(($, e, next) => next(e))
+  on('classic.PermissionRequest', async ($, e, next) => (await setState($, ctx, 'wait'), next(e))).catch(($, e, next) => next(e))
+  on('classic.PermissionDenied', async ($, e, next) => (ctx.state?.state === 'wait' && (await setState($, ctx, 'work')), next(e))).catch(
+    ($, e, next) => next(e),
+  )
+  on('classic.PostToolUse', async ($, e, next) => (ctx.state?.state === 'wait' && (await setState($, ctx, 'work')), next(e))).catch(
+    ($, e, next) => next(e),
+  )
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    if (main(e)) await setState($, ctx, 'done')
+    return result
+  })
+  on('session.end', async ($, e, next) => (await endSession($, ctx), next(e)))
+}

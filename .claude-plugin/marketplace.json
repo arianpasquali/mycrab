@@ -1,0 +1,15 @@
+{
+  "name": "awtrix-claude-limits",
+  "owner": {
+    "name": "marcomarkl"
+  },
+  "metadata": {
+    "description": "Claude Limits: your Claude plan usage and your Claude Code sessions on an AWTRIX NG clock (Ulanzi TC002). Unofficial fan project, not affiliated with or endorsed by Anthropic."
+  },
+  "plugins": [
+    {
+      "name": "quotacrab-awtrix",
+      "source": "./quotacrab-awtrix"
+    }
+  ]
+}
