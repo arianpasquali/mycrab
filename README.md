@@ -68,7 +68,7 @@ During the installation, enter these settings:
 To change a setting later, pass the new value from a shell. Settings you leave out keep their values:
 
 ```bash
-echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab-awtrix --values-stdin
+echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab-awtrix@awtrix-claude-limits --values-stdin
 ```
 
 If macOS asks whether Claude may find devices on your local network, allow it. Otherwise the mod cannot reach the clock. A fixed IP address for the clock in your router keeps the connection working after the router restarts.
@@ -102,7 +102,7 @@ The mod sends the data over plain HTTP in your local network, straight from your
 
 ## Update and remove
 
-- Update the mod with `claude plugin update quotacrab-awtrix` and remove it with `claude plugin uninstall quotacrab-awtrix`.
+- Update the mod with `claude plugin update quotacrab-awtrix@awtrix-claude-limits` and remove it with `claude plugin uninstall quotacrab-awtrix@awtrix-claude-limits`. A restart of Claude Code applies the change.
 - Update or remove the script in the clock's web UI.
 
 ## Inspired by
