@@ -161,7 +161,9 @@ var WHITE = 0xFFFFFF
 var NAME = 0xE0E0E0
 var DIM = 0x808080
 var PACE = 0x8080FF
-var VALUE = 0xE0E0E0
+# limit pages: digits white, letters and signs dark grey (Marco, 29.11.2026)
+var DIGIT = 0xFFFFFF
+var LETTER = 0x808080
 # default bar colors per mood stage (stage_of: from 25, 50, 75, 95 %) and the background
 var BAND = [0x40E040, 0x40E040, 0x40E040, 0xFFD030, 0xFF3020]
 var TRACK = 0x202020
@@ -679,7 +681,22 @@ class ClaudeLimits
     var digits = str(int(p + 0.5))
     var sw = text_ink_width("%")
     text(52 - sw - 1 - text_ink_width(digits), baseline, digits, color)
-    text(52 - sw, baseline, "%", LABEL)
+    text(52 - sw, baseline, "%", LETTER)
+  end
+
+  # Text with its digits in DIGIT and everything else in LETTER: drawn whole in LETTER, then
+  # each digit again at its place (the ink of a prefix ends where its last character ends).
+  def mixed(x, baseline, txt)
+    font("small")
+    text(x, baseline, txt, LETTER)
+    var i = 0
+    while i < size(txt)
+      var ch = txt[i]
+      if ch >= "0" && ch <= "9"
+        text(x + text_ink_width(txt[0..i]) - text_ink_width(ch), baseline, ch, DIGIT)
+      end
+      i += 1
+    end
   end
 
   # Bar from x 18 to 51 in the colors of page `pre`: background, fill in the color of the mood
@@ -706,11 +723,11 @@ class ClaudeLimits
     self.clawd(e[1], working, t)
     font("small")
     var lab = self.label(e[0])
-    text(X0, 6, lab, LABEL)
+    self.mixed(X0, 6, lab)
     # time left without a symbol (design decision, Nov 2026); under 2 px to the label the hours go
     var rest = self.left(e[2], false)
     if 52 - text_ink_width(rest) - (X0 + text_ink_width(lab)) < 2 rest = self.left(e[2], true) end
-    text(52 - text_ink_width(rest), 6, rest, VALUE)
+    self.mixed(52 - text_ink_width(rest), 6, rest)
     var pre = e[0] == "five_hour" ? "c5h" : "c7d"
     self.percent(e[1], 12, band_color(pre, e[1]))
     self.bar(e[1], 14, 2, self.pace(e), pre)
@@ -722,7 +739,7 @@ class ClaudeLimits
     for r : rows
       var e = r[0]
       font("small")
-      text(X0, r[1], self.label(e[0]), LABEL)
+      self.mixed(X0, r[1], self.label(e[0]))
       self.percent(e[1], r[1], band_color("cov", e[1]))
       self.bar(e[1], r[1] + 1, 1, nil, "cov")
     end

@@ -22,7 +22,7 @@ import payload as P  # noqa: E402
 
 FAILS = []
 W = 52
-LABEL, NAME, WHITE, VALUE = 0xA8A8A8, 0xE0E0E0, 0xFFFFFF, 0xE0E0E0
+LABEL, NAME, WHITE, DIGIT, LETTER = 0xA8A8A8, 0xE0E0E0, 0xFFFFFF, 0xFFFFFF, 0x808080
 GREEN, YELLOW, RED = 0x40E040, 0xFFD030, 0xFF3020
 CLAWD_OK = {0xFF7A3C, 0x40C8FF, 0xC8C8FF, 0xE0E0E0, 0xFFFFFF}
 WEEK = 604800
@@ -158,7 +158,8 @@ def line2(px):
 
 
 def is_project(px):
-    return any(line1(px))
+    """White project name on top and light grey titles below (limit pages have white digits too)."""
+    return any(line1(px)) and any(at(px, x, y) == NAME for x in range(18, W) for y in range(9, 14))
 
 
 def is_intro(px):
@@ -190,8 +191,8 @@ def qmark(px):
 
 
 def digits(px, y0, y1):
-    """Colors of the percent digits: right part, rows y0-y1, without the grey % and labels."""
-    return {at(px, x, y) for x in range(30, W) for y in range(y0, y1 + 1)} - {0, LABEL, VALUE}
+    """Colors of the percent digits: right part, rows y0-y1, without the grey %."""
+    return {at(px, x, y) for x in range(30, W) for y in range(y0, y1 + 1)} - {0, LETTER}
 
 
 def main():
@@ -252,15 +253,17 @@ def main():
     check("overview: own color for 0-25 %, 25-50 % stays default",
           at(qo, 18, 7) == 0x0000FF and at(qo, 18, 15) == GREEN, f"{hex(at(qo, 18, 7))} {hex(at(qo, 18, 15))}")
     c.config(**DEFAULTS)
-    labels = sum(1 for x in range(18, 25) for y in range(1, 6) if at(q7, x, y) == LABEL)
-    values = sum(1 for x in range(30, W) for y in range(1, 6) if at(q7, x, y) == VALUE)
-    check("label dimmer than the time left (A8A8A8 vs E0E0E0)", labels > 0 and values > 0, f"label {labels} px, time left {values} px")
+    # label "7T" and time left "xTyH": digits white, letters dark grey, nothing else
+    top = {at(q7, x, y) for x in range(18, W) for y in range(1, 6)} - {0}
+    lab7 = {at(q7, x, y) for x in range(18, 25) for y in range(1, 6)} - {0}
+    check("digits white, letters dark grey in label and time left", top == {DIGIT, LETTER} and lab7 == {DIGIT, LETTER},
+          f"top {[hex(x) for x in top]}, label {[hex(x) for x in lab7]}")
 
     # ---- page kinds for the paging checks --------------------------------------------------------
     both = limits({"five_hour": (42.5, 8100), "seven_day": (63, int(WEEK * 0.4))})
     ref5 = page(both, None, 0)
     ref7 = page(both, None, 1)
-    lab = lambda q: frozenset((x, y) for x in range(18, 25) for y in range(1, 6) if at(q, x, y) == LABEL)
+    lab = lambda q: frozenset((x, y) for x in range(18, 25) for y in range(1, 6) if at(q, x, y))
 
     def kind(q):
         if is_intro(q):
