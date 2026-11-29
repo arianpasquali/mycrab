@@ -4,7 +4,7 @@
 //
 // Data flow: session.measure -> newest measurement in $.store (shared by all
 // sessions) -> PATCH http://<clock>/api/v1/apps/<app>/data with {"limits": ...}.
-// Since v2 each local session also keeps its state (works / waits for you / done)
+// Since v2 each local session also keeps its state (wait / ask / work / fail / done)
 // under its own store key, and the PATCH carries {"sessions": ...} as well.
 // The payload format is documented in schema/sample.json.
 import type { EngineInterface, Register, SessionRateLimit } from 'claude-code'

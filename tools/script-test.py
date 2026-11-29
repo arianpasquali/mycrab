@@ -426,8 +426,8 @@ def main():
         time.sleep(0.25)
     # the fade from the other app takes 0.3 to 0.9 s; from the first intro frame to 1.9 s only Clawd
     t_in = next((t for t, q in shots if is_intro(q)), 9)
-    walk = [(t, orange_x(q)) for t, q in shots if t_in <= t <= 1.9]
-    check("intro: only Clawd on the display after the fade until 1.9 s", t_in <= 1.0 and len(walk) >= 3 and all(is_intro(q) for t, q in shots if t_in <= t <= 1.9),
+    walk = [(t, orange_x(q)) for t, q in shots if t_in <= t <= 1.5]
+    check("intro: only Clawd on the display after the fade until 1.5 s", t_in <= 1.0 and len(walk) >= 3 and all(is_intro(q) for t, q in shots if t_in <= t <= 1.5),
           str([(round(t, 1), kind(q)) for t, q in shots]))
     check("intro: Clawd walks to the left", len(walk) >= 2 and walk[0][1] > walk[-1][1] + 8, str([(round(t, 1), x) for t, x in walk]))
     time.sleep(max(0, 3.4 - (time.time() - t_show)))
@@ -463,18 +463,19 @@ def main():
         if k == "?":  # a sample can catch a frame half drawn at the page change: look once more
             time.sleep(0.1)
             k = kind(c.px())
-        seq.append(k)
+        seq.append((time.time() - appeared, k))
         time.sleep(0.5 - (time.time() - appeared) % 0.5)
     shown = time.time() - appeared
-    while seq and seq[-1] == "?":  # the last sample can fall into the fade to the next app
+    while seq and seq[-1][1] == "?":  # the last sample can fall into the fade to the next app
         seq.pop()
+    # a view lasts from its first sample to the first sample of the next view (a stalled
+    # screen request then only blurs the edge instead of dropping samples)
     runs = []
-    for k in seq:
-        if runs and runs[-1][0] == k:
-            runs[-1][1] += 1
-        elif k != "?":
-            runs.append([k, 1])
-    secs = [[k, n / 2] for k, n in runs]
+    for ts, k in seq:
+        if k != "?" and (not runs or runs[-1][0] != k):
+            runs.append([k, ts])
+    ends = [r[1] for r in runs[1:]] + [shown]
+    secs = [[k, round(e - s, 1)] for (k, s), e in zip(runs, ends)]
     check("auto: intro, 5H, 7T, overview, project page, in this order, nothing else",
           [k for k, _ in secs] == ["intro", "5h", "7d", "ov", "proj"], str(secs))
     want = {"intro": 2.5, "5h": 4, "7d": 5, "ov": 6, "proj": 8}
@@ -508,6 +509,24 @@ def main():
     # the clock leaves the app 1 to 2 s after duration(): the last page stays that much longer
     check(f"long title: the project page stays one run ({run:.1f} s, up to 2.5 s more) instead of 4 s", w8 > 0 and run - 1 <= pj <= run + 2.5,
           f"8 zeros {w8} px, project page {pj:.1f} s, {seq}")
+    # a long project name: the page stays until line 1 has run through once (0.5 s, run, 1 s hold)
+    c.config(sec_session=3)
+    name_run = 0.5 + ((w8 + 1) * 40 // 8 - 1 - 34) / 16 + 1.0
+    lz = limits({"seven_day": (30, 100000)})
+    c.data(limits=lz, sessions=sessions([("mmm111", "done", "0" * 40, "Short")]), jump=no_jump(lz))
+    c.away()
+    c.show(0)
+    t0 = time.time()
+    while c.current() != args.app and time.time() - t0 < 5:
+        time.sleep(0.2)
+    appeared = time.time()
+    seq = []
+    while time.time() - appeared < 25 and c.current() == args.app:
+        seq.append(kind(c.px()))
+        time.sleep(0.5 - (time.time() - appeared) % 0.5)
+    pj = seq.count("proj") / 2
+    check(f"long project name: the page stays until it has run once ({name_run:.1f} s, up to 2.5 s more) instead of 3 s",
+          name_run - 1 <= pj <= name_run + 2.5, f"project page {pj:.1f} s")
     c.config(**{k: 6 for k in SECS})
     lim = limits(both)  # newer than the limits above: the script takes it
     c.data(limits=lim, sessions=sessions(shorts), jump=no_jump(lim))

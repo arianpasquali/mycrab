@@ -354,13 +354,13 @@ class ClaudeLimits
     var ss = self.sessions()
     var w = self.first_with(ss, "wait")
     if w < 0 w = self.first_with(ss, "ask") end
-    if w >= 0 out.push(["wait", w, self.longest(self.sec("sec_wait"), self.run_ms(ss, [w]))]) end
+    if w >= 0 out.push(["wait", w, self.longest(self.longest(self.sec("sec_wait"), self.run_ms(ss, [w])), self.name_ms(self.project_of(ss[w])))]) end
     if store.get("p5h", true) && self.window(ws, "five_hour") != nil out.push(["5h", "five_hour", self.sec("sec_5h")]) end
     if store.get("p7d", true) && self.window(ws, "seven_day") != nil out.push(["7d", "seven_day", self.sec("sec_7d")]) end
     if store.get("poverview", true) && ws.size() >= 2 out.push(["ov", nil, self.sec("sec_overview")]) end
     if store.get("pprojects", true)
       for g : self.projects(ss)
-        out.push(["proj", g, self.longest(g[1].size() * self.sec("sec_session"), self.run_ms(ss, g[1]))])
+        out.push(["proj", g, self.longest(self.longest(g[1].size() * self.sec("sec_session"), self.run_ms(ss, g[1])), self.name_ms(g[0]))])
       end
     end
     if ws.size() == 0 && store.get("nodata", "hide") == "status" && store.get("last") != nil out.push(["status", nil, self.sec("sec_status")]) end
@@ -649,7 +649,7 @@ class ClaudeLimits
     end
   end
 
-  # Line 1, the project: fits → stands; else it runs once until its end was seen (20 px/s,
+  # Line 1, the project: fits → stands; else it runs once until its end was seen (RUN_PX_S,
   # after half a second), holds a second, goes back to the start and stands there.
   def line1(txt, offset)
     font("small")
@@ -689,6 +689,14 @@ class ClaudeLimits
     var tw = self.titles(ss, idx)
     if idx.size() == 1 && tw[1][0] <= SPAN return 0 end
     return tw[2] * 1000 / RUN_PX_S
+  end
+
+  # Time for line 1 to run once through a project name that does not fit (0 when it fits).
+  def name_ms(txt)
+    font("small")
+    var w = text_ink_width(txt)
+    if w <= SPAN return 0 end
+    return 500 + (w - SPAN) * 1000 / RUN_PX_S + 1000
   end
 
   def longest(a, b)
