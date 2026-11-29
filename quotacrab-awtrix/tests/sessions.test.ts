@@ -3,11 +3,9 @@
 // `sessions` part of the PATCH (schema/sample.json, section sessions_variants).
 import { expect, mock, test } from 'claude-code/testing'
 import type { On, SessionRateLimit } from 'claude-code'
-import { freeNumber, projectName, sessionList, shortId } from '../hooks/register'
+import { asciiText, freeNumber, projectFull, sessionList, sessionTitle, shortId } from '../hooks/register'
 
 const OPTIONS = { clock_address: '10.0.0.9', app_name: 'ClaudeLimits' }
-const NAMES = { ...OPTIONS, project_names: true }
-const NO_NAMES = { ...OPTIONS, project_names: false }
 const T0 = Date.parse('2026-11-28T20:00:00Z')
 const MIN = 60_000
 const SID = '7c1e9a52-4f0b-4d3a-9b8e-2f6d1c0a5e77'
@@ -44,7 +42,7 @@ async function setup($: any, on: On, { store, id = () => SID, root = '/Users/x/D
   on('turn.step', async function* (_, e: any) {
     return { turnId: e.turnId, index: e.index, answer: "", toolUses: [] } as never
   })
-  for (const name of ['PermissionRequest', 'PermissionDenied', 'PostToolUse', 'PostToolUseFailure', 'Notification'] as const)
+  for (const name of ['PermissionRequest', 'PermissionDenied', 'PostToolUse', 'PostToolUseFailure', 'Notification', 'StopFailure', 'UserPromptSubmit', 'SessionStart'] as const)
     on(`classic.${name}` as 'classic.Notification', () => ({}) as never)
   await $.session.start({ cwd: '/', surface: 'desktop' })
   await clock.settle()
@@ -82,7 +80,7 @@ test('a turn makes the session work, its end makes it done; the clock gets it af
   const s = calls[0]!.body.sessions
   expect(Object.keys(calls[0]!.body)).toEqual(['sessions'])
   expect(s.v).toBe(1)
-  expect(s.list).toEqual([{ id: shortId(SID), name: 'GARDEN', state: 'work', since: Math.floor(T0 / 1000), nr: 1 }])
+  expect(s.list).toEqual([{ id: shortId(SID), project: 'home-garden', state: 'work', since: Math.floor(T0 / 1000), nr: 1 }])
   expect(s.validUntil - s.sentAt).toBe(12 * 60)
   expect(s.seq).toBe(T0 + 10_000)
   await turnEnd($)
@@ -122,11 +120,11 @@ test('a permission dialog makes it wait; once the tool ran it works again', { op
   expect(((await store(KEY)) as any).state).toBe('work')
 })
 
-test('a question to the person (AskUserQuestion) waits too; a denial ends the wait', { options: OPTIONS }, async ($, on) => {
+test('a question to the person (AskUserQuestion) is ask; a denial ends it', { options: OPTIONS }, async ($, on) => {
   const { store } = await setup($, on)
   await turnStart($)
   await $.classic.PermissionRequest({ tool_name: 'AskUserQuestion', tool_input: {} })
-  expect(((await store(KEY)) as any).state).toBe('wait')
+  expect(((await store(KEY)) as any).state).toBe('ask')
   await $.classic.PermissionDenied({ tool_name: 'AskUserQuestion', tool_input: {}, reason: 'no', tool_use_id: 'u2' })
   expect(((await store(KEY)) as any).state).toBe('work')
 })
@@ -163,13 +161,61 @@ test('another tool that runs while a dialog is open does not end the wait', { op
   expect(((await store(KEY)) as any).state).toBe('work')
 })
 
-test('an aborted turn ends as done; a later idle notification keeps it done', { options: OPTIONS }, async ($, on) => {
+test('a turn aborted with Esc, refused or ending in an error is fail; an idle notification keeps it', { options: OPTIONS }, async ($, on) => {
+  const { store } = await setup($, on)
+  for (const reason of ['aborted', 'refusal', 'error']) {
+    await turnStart($)
+    await turnEnd($, reason)
+    expect(((await store(KEY)) as any).state).toBe('fail')
+  }
+  await $.classic.Notification({ message: 'Claude is waiting for your input', notification_type: 'idle_prompt' })
+  expect(((await store(KEY)) as any).state).toBe('fail')
+  await turnStart($)
+  await turnEnd($)
+  expect(((await store(KEY)) as any).state).toBe('done')
+})
+
+test('an API error of the main loop (StopFailure) is fail, one of a subagent is not', { options: OPTIONS }, async ($, on) => {
   const { store } = await setup($, on)
   await turnStart($)
-  await turnEnd($, 'aborted')
-  expect(((await store(KEY)) as any).state).toBe('done')
-  await $.classic.Notification({ message: 'Claude is waiting for your input', notification_type: 'idle_prompt' })
-  expect(((await store(KEY)) as any).state).toBe('done')
+  await $.classic.StopFailure({ error: 'rate_limit', agent_id: 'a1' } as never)
+  expect(((await store(KEY)) as any).state).toBe('work')
+  await $.classic.StopFailure({ error: 'overloaded' } as never)
+  expect(((await store(KEY)) as any).state).toBe('fail')
+})
+
+test('a question or a plan to approve is ask, a permission dialog wins over it', { options: OPTIONS }, async ($, on) => {
+  const { store } = await setup($, on)
+  await turnStart($)
+  await ask($, 'AskUserQuestion', { questions: [] })
+  expect(((await store(KEY)) as any).state).toBe('ask')
+  await ask($, 'Bash', { command: 'deploy' })
+  expect(((await store(KEY)) as any).state).toBe('wait')
+  await ran($, 'Bash', { command: 'deploy' })
+  expect(((await store(KEY)) as any).state).toBe('ask')
+  await ran($, 'AskUserQuestion', { questions: [] }, 'u2')
+  expect(((await store(KEY)) as any).state).toBe('work')
+  await ask($, 'ExitPlanMode', { plan: 'x' })
+  expect(((await store(KEY)) as any).state).toBe('ask')
+  await step($)
+  expect(((await store(KEY)) as any).state).toBe('work')
+})
+
+test('the session title comes with a prompt, changes are sent, the first prompt may have none', { options: OPTIONS }, async ($, on) => {
+  const { clock, calls, store } = await setup($, on)
+  await $.classic.UserPromptSubmit({ prompt: 'hi' } as never)
+  await turnStart($)
+  await clock.advance(11_000)
+  expect(calls.at(-1)!.body.sessions.list[0].title).toBe(undefined)
+  await turnEnd($)
+  await $.classic.UserPromptSubmit({ prompt: 'next', session_title: 'Fix the gärten import 🙂' } as never)
+  expect(((await store(KEY)) as any).title).toBe('Fix the gaerten import')
+  await clock.advance(11_000)
+  expect(calls.at(-1)!.body.sessions.list[0].title).toBe('Fix the gaerten import')
+  const before = calls.length
+  await $.classic.UserPromptSubmit({ prompt: 'again', session_title: 'Fix the gärten import 🙂' } as never)
+  await clock.advance(11_000)
+  expect(calls.length).toBe(before)
 })
 
 test('two sessions keep separate keys and both reach the clock, waiting first', { options: OPTIONS }, async ($, on) => {
@@ -198,7 +244,7 @@ test('a long idle session stays on the list and its list is resent every 5 minut
   await clock.advance(30 * MIN)
   const lists = sessionsOf(calls)
   expect(lists.length - before >= 5).toBe(true)
-  expect(lists.at(-1).list).toEqual([{ id: shortId(SID), name: 'GARDEN', state: 'done', since: Math.floor(T0 / 1000), nr: 1 }])
+  expect(lists.at(-1).list).toEqual([{ id: shortId(SID), project: 'home-garden', state: 'done', since: Math.floor(T0 / 1000), nr: 1 }])
 })
 
 test('at most one PATCH per 10 s over all sessions', { options: OPTIONS }, async ($, on) => {
@@ -231,18 +277,11 @@ test('a send that is due takes along what else changed', { options: OPTIONS }, a
   expect(calls.length).toBe(1)
 })
 
-test('no project names with the setting off', { options: NO_NAMES }, async ($, on) => {
-  const { clock, calls } = await setup($, on)
+test('the project name always goes out, as the folder is written', { options: OPTIONS }, async ($, on) => {
+  const { clock, calls } = await setup($, on, { root: '/Users/x/Documents/Mein Hühner-Projekt/' })
   await turnStart($)
   await clock.advance(11_000)
-  expect(calls[0]!.body.sessions.list[0].name).toBe(undefined)
-})
-
-test('project names are on by default, as short ASCII capitals', { options: OPTIONS }, async ($, on) => {
-  const { clock, calls } = await setup($, on)
-  await turnStart($)
-  await clock.advance(11_000)
-  expect(calls[0]!.body.sessions.list[0].name).toBe('GARDEN')
+  expect(calls[0]!.body.sessions.list[0].project).toBe('Mein Huehner-Projekt')
 })
 
 test('session end removes the entry and tells the clock at once', { options: OPTIONS }, async ($, on) => {
@@ -276,13 +315,16 @@ test('a hosted session lists nothing', { options: OPTIONS }, async ($, on) => {
   expect(calls.length).toBe(0)
 })
 
-test('project names: rules for length, umlauts and separators', () => {
-  expect(projectName('/a/home-garden')).toBe('GARDEN')
-  expect(projectName('/a/my-weather-station')).toBe('STATION')
-  expect(projectName('/a/Hühnerstall')).toBe('HUEHNER')
-  expect(projectName('/a/web')).toBe('WEB')
-  expect(projectName('/a/über_mich/')).toBe('MICH')
-  expect(projectName('/')).toBe(undefined)
+test('project names and titles: exact case, umlauts written out, printable ASCII, cut', () => {
+  expect(projectFull('/a/pixel-clock-02')).toBe('pixel-clock-02')
+  expect(projectFull('/a/Über_Mich/')).toBe('Ueber_Mich')
+  expect(projectFull('/a/Café')).toBe('Cafe')
+  expect(projectFull('/a/' + 'x'.repeat(50))).toBe('x'.repeat(40))
+  expect(projectFull('/')).toBe(undefined)
+  expect(sessionTitle('  Plan  the   new\tpage ✨ ')).toBe('Plan the new page')
+  expect(sessionTitle('y'.repeat(70))).toBe('y'.repeat(60))
+  expect(sessionTitle(42)).toBe(undefined)
+  expect(asciiText('🙂', 10)).toBe(undefined)
 })
 
 test('the list: at most 5, waiting before working before done, newest first', () => {

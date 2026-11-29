@@ -10,7 +10,8 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 { "limits": { "v": 1, "measuredAt": 1795893277, "sentAt": 1795893307, "validUntil": 1795894807,
               "windows": { "seven_day": { "pct": 27, "resetsAt": 1796400000 } } },
   "sessions": { "v": 1, "seq": 1795893307000, "sentAt": 1795893307, "validUntil": 1795894027,
-                "list": [ { "id": "k3x9qa", "state": "wait", "since": 1795893300 } ] } }
+                "list": [ { "id": "k3x9qa", "nr": 1, "state": "wait", "since": 1795893300,
+                            "project": "home-garden", "title": "Plan the watering schedule" } ] } }
 ```
 
 ## `limits`
@@ -23,13 +24,18 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 
 ## `sessions`
 
-- Up to 5 local Claude Code sessions, waiting before working before done.
-- `state` is `wait` while a permission dialog or a question (`AskUserQuestion`) waits for the person, `work` while Claude works, and `done` when the turn has ended. Calls that auto mode's classifier decides do not count as waiting. A permission dialog of a subagent does.
-- The mod keeps every open dialog of a session by tool name and input. `wait` ends when all of them are answered: the tool ran, failed or was denied. It also ends when the main loop sends its next request. An approved tool therefore counts as waiting until it has run.
+- Up to 5 local Claude Code sessions across all projects, ordered by state (`wait`, `ask`, `work`, `fail`, `done`), then newest first.
+- `state` is one of:
+  - `wait`: a permission dialog waits for the person. Calls that auto mode's classifier decides do not count. A permission dialog of a subagent does.
+  - `ask`: a question (`AskUserQuestion`) or a plan to approve (`ExitPlanMode`) waits for the person, and no permission dialog is open.
+  - `work`: Claude works.
+  - `fail`: the turn ended with `aborted` (the person pressed Esc), `refusal` or `error`, or the main agent hit an API error (`StopFailure`).
+  - `done`: the turn ended normally.
+- The mod keeps every open dialog of a session by tool name and input. `wait` and `ask` end when all of them are answered: the tool ran, failed or was denied. They also end when the main loop sends its next request. An approved tool therefore counts as waiting until it has run.
+- `project` is the name of the session's project folder, exactly as written, at most 40 characters. `title` is the session's title, at most 60 characters. Both are printable ASCII: umlauts become `ae`, `oe`, `ue` and `ss`, other characters are dropped, and runs of white space become one space. Claude Code reports a title from the session's second prompt on; until then the entry has no `title`.
 - `nr` is the session's number on the clock, from 1 to 99: the lowest number no other running session uses, kept for the life of the session.
 - `id` is 6 characters of a hash of the session ID. The raw ID never leaves the computer.
 - A session that ends leaves a marker under its key for a day. The shared store has no compare-and-swap, so a write of another process can drop a key for a moment; the mod keeps an entry it saw in the last 3 minutes until it finds that marker, and writes its own entry again every minute.
-- `name` is optional, sent while the mod setting **Send project names** is on (the default): up to 7 ASCII capital letters, digits, `-` or `_`.
 - `seq` is `sentAt` in milliseconds. The script ignores a list with a lower `seq` than the one it already has.
 - `validUntil` is 12 minutes after `sentAt`. The mod sends the list again every 5 minutes.
 
@@ -37,14 +43,18 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 
 Every PATCH restarts the script on the clock. The mod therefore sends at most once every 10 seconds across all sessions, waits 30 seconds after a change in usage and 10 seconds after a change in a session's state, and takes along whatever else has changed. When a session ends, it sends right away.
 
+## What the script makes of it
+
+The script groups the sessions by `project`. An entry without `project` uses `name` (sent by mods before 0.3.0), and without either it is `Session <nr>`. An entry without `title` shows as `Session <nr>`.
+
 ## Keys the script keeps
 
-The script stores `last` (the newest `limits` it took), `slast` (the newest `sessions`), `jump` and `wjump` (jumps already made), `page` (the page in knob mode), and `page0` and `pshift` (the shift of the automatic page order, so a page the app jumps to gets its full time). The mod never sends these keys.
+The script stores `last` (the newest `limits` it took), `slast` (the newest `sessions`), `jump` and `wjump` (jumps already made), `page` and `pstart` (the page in knob mode and when it started), `pshift` (the start of the automatic page order, so a page the app jumps to gets its full time), `intro0` (when the intro started), and `shown` and `showdur` (the current appearance, `showdur` 0 once the app has left the display). Every PATCH restarts the script, so the running titles take their position from these times. The mod never sends these keys, and none of them has the name of a setting.
 
 ## Tools
 
 - [`schema/sample.json`](../schema/sample.json) holds templates with times relative to now, including invalid `sessions` examples.
 - `python3 tools/payload.py check` checks every template. `python3 tools/payload.py validate < body.json` checks a request body.
 - `python3 tools/clawd.py --write` draws every Clawd frame and writes them into the scripts and into `preview/`.
-- `python3 tools/script-test.py <clock>` installs the script as `ClaudeLimitsTest` on a real clock, checks pages, colors, bars, paging, sessions, jumps and the status page from the clock's screen, and deletes the test app at the end. It takes about 10 minutes.
+- `python3 tools/script-test.py <clock>` installs the script as `ClaudeLimitsTest` on a real clock, checks pages, colors, bars, the intro, the time of each view, the project pages, jumps and the status page from the clock's screen, and deletes the test app at the end. It takes about 12 minutes.
 - `claude plugin test quotacrab-awtrix` runs the mod's tests.

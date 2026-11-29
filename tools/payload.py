@@ -31,7 +31,7 @@ STATE = pathlib.Path(os.environ.get("CLAUDE_LIMITS_STATE", pathlib.Path.home() /
 KINDS = ("five_hour", "seven_day")
 TOP_KEYS = {"v", "measuredAt", "sentAt", "validUntil", "windows"}
 SESSION_KEYS = {"v", "seq", "sentAt", "validUntil", "list"}
-STATES = ("wait", "work", "done")
+STATES = ("wait", "ask", "work", "fail", "done")  # also the order on the clock
 MAX_SESSIONS = 5
 
 
@@ -121,8 +121,8 @@ def check_sessions(payload, absolute=True):
         problems.append(f"at most {MAX_SESSIONS} entries, got {len(entries)}")
     ranks = []
     for i, e in enumerate(entries):
-        if not isinstance(e, dict) or set(e) - {"id", "name", "state", "since", "nr"} or not {"id", "state", "since"} <= set(e):
-            problems.append(f"entry {i}: expected id, state, since and optional name and nr")
+        if not isinstance(e, dict) or set(e) - {"id", "project", "title", "state", "since", "nr"} or not {"id", "state", "since"} <= set(e):
+            problems.append(f"entry {i}: expected id, state, since and optional project, title and nr")
             continue
         if "nr" in e and not (is_int(e["nr"]) and 1 <= e["nr"] <= 99):
             problems.append(f"entry {i}: nr must be a whole number from 1 to 99")
@@ -134,12 +134,13 @@ def check_sessions(payload, absolute=True):
             ranks.append(STATES.index(e["state"]))
         if not is_int(e["since"]):
             problems.append(f"entry {i}: since must be a whole number")
-        name = e.get("name")
-        if name is not None and not (isinstance(name, str) and 1 <= len(name) <= 7 and name.isascii()
-                                     and all(c.isupper() or c.isdigit() or c in "-_" for c in name)):
-            problems.append(f"entry {i}: name must be 1 to 7 ASCII capitals, digits, '-' or '_'")
+        for field, longest in (("project", 40), ("title", 60)):
+            value = e.get(field)
+            if value is not None and not (isinstance(value, str) and 1 <= len(value) <= longest
+                                          and all(" " <= c <= "~" for c in value) and value == value.strip()):
+                problems.append(f"entry {i}: {field} must be 1 to {longest} printable ASCII characters")
     if ranks != sorted(ranks):
-        problems.append("entries must be ordered wait, work, done")
+        problems.append("entries must be ordered wait, ask, work, fail, done")
     return problems
 
 

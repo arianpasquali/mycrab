@@ -16,12 +16,14 @@ type Windows = Partial<Record<Kind, Win>>
 type Measurement = { measuredAt: number; windows: Windows }
 type Sent = { at: number; fingerprint: string; measuredAt: number }
 type Payload = { v: 1; measuredAt: number; sentAt: number; validUntil: number; windows: Windows }
-export type State = 'work' | 'wait' | 'done'
+// wait: a permission dialog; ask: a question or a plan to approve; fail: the turn ended with an
+// error, was aborted (Esc) or refused
+export type State = 'work' | 'wait' | 'ask' | 'fail' | 'done'
 // `ended` marks a session that ended (a tombstone): its key stays a day, so a reader that
 // misses the key for a moment cannot mistake the end for a lost write. `nr` is the session's
 // number on the clock, the lowest free one when it first got a state; it never changes.
-type SessionEntry = { id: string; name?: string; state: State; since: number; seen: number; nr?: number; ended?: boolean }
-type SessionItem = { id: string; name?: string; state: State; since: number; nr?: number }
+type SessionEntry = { id: string; project?: string; title?: string; state: State; since: number; seen: number; nr?: number; ended?: boolean }
+type SessionItem = { id: string; project?: string; title?: string; state: State; since: number; nr?: number }
 type SessionsPayload = { v: 1; seq: number; sentAt: number; validUntil: number; list: SessionItem[] }
 type SentSessions = { at: number; fingerprint: string }
 
@@ -45,7 +47,9 @@ const STATE_DEBOUNCE_MS = 10_000
 const THROTTLE_MS = 10_000
 const END_TIMEOUT_MS = 900
 const MAX_SESSIONS = 5
-const RANK: Record<State, number> = { wait: 0, work: 1, done: 2 }
+const RANK: Record<State, number> = { wait: 0, ask: 1, work: 2, fail: 3, done: 4 }
+// tools that put a question to the person instead of asking for a permission
+const QUESTION_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode'])
 
 const seconds = (ms: number) => Math.floor(ms / 1000)
 const round1 = (n: number) => Math.round(n * 10) / 10
@@ -111,24 +115,29 @@ export function shortId(sessionId: string): string {
   return h.toString(36).padStart(6, '0').slice(-6)
 }
 
-const FOLD: Record<string, string> = { Ä: 'AE', Ö: 'OE', Ü: 'UE', ß: 'SS' }
+const FOLD: Record<string, string> = { Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }
 
-// Project name for the clock: last part of the project folder, ASCII capitals, at most 7
-// characters; a longer name keeps its last part after "-" or "_" (home-garden -> GARDEN).
-export function projectName(root: string): string | undefined {
-  const base = root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
-  let name = base
-    .toUpperCase()
-    .replace(/[ÄÖÜß]/g, c => FOLD[c] ?? c)
+// Text for the clock's font: umlauts written out, accents dropped, anything else that is not
+// printable ASCII removed, spaces collapsed, cut to max characters.
+export function asciiText(text: string, max: number): string | undefined {
+  const out = text
+    .replace(/\s+/g, ' ')
+    .replace(/[ÄÖÜäöüß]/g, c => FOLD[c] ?? c)
     .normalize('NFD')
-    .replace(/[^A-Z0-9_-]/g, '')
-  if (name.length > 7) {
-    const parts = name.split(/[-_]/).filter(p => p !== '')
-    name = parts[parts.length - 1] ?? name
-  }
-  name = name.slice(0, 7)
-  return name === '' ? undefined : name
+    .replace(/[^\x20-\x7e]/g, '')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim()
+  return out === '' ? undefined : out
 }
+
+// Project name for the clock: the last part of the project folder, as it is written.
+export function projectFull(root: string): string | undefined {
+  return asciiText(root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '', 40)
+}
+
+export const sessionTitle = (title: unknown) => (typeof title === 'string' ? asciiText(title, 60) : undefined)
 
 const alive = (e: SessionEntry, nowMs: number) => e.ended !== true && nowMs - e.seen <= SEEN_TTL_MS
 
@@ -140,15 +149,16 @@ export function sessionList(entries: readonly SessionEntry[], nowMs: number): Se
     .slice(0, MAX_SESSIONS)
     .map(e => {
       const item: SessionItem = { id: e.id, state: e.state, since: e.since }
-      if (e.name !== undefined) item.name = e.name
+      if (e.project !== undefined) item.project = e.project
+      if (e.title !== undefined) item.title = e.title
       if (e.nr !== undefined) item.nr = e.nr
       return item
     })
 }
 
-// What the clock would show differently: entries, their state, name and number (not the times).
+// What the clock would show differently: entries, their state, project, title and number (not the times).
 export function sessionsFingerprint(list: readonly SessionItem[]): string {
-  return list.map(e => `${e.id}:${e.state}:${e.name ?? ''}:${e.nr ?? ''}`).join('|')
+  return list.map(e => JSON.stringify([e.id, e.state, e.project ?? '', e.title ?? '', e.nr ?? ''])).join('|')
 }
 
 // The lowest number no other alive session uses.
@@ -189,12 +199,13 @@ type Ctx = {
   retried503: boolean
   lastAttempt: number
   isLocal?: boolean
-  names: boolean
+  // the session's title, as the last UserPromptSubmit or SessionStart reported it
+  title?: string
   stateDebounced: boolean
   throttled: boolean
-  state?: { key: string; state: State; since: number; nr: number; name?: string }
-  // permission dialogs and questions still open, by pendingKey
-  pending: Map<string, number>
+  state?: { key: string; state: State; since: number; nr: number; project?: string; title?: string }
+  // permission dialogs and questions still open, by pendingKey: 'wait' or 'ask'
+  pending: Map<string, 'wait' | 'ask'>
   // the session entries this copy last read, to bridge a key another process's write lost
   cache: Map<string, SessionEntry>
 }
@@ -433,12 +444,11 @@ async function setState($: EngineInterface, ctx: Ctx, state: State): Promise<voi
     const kept = existing !== undefined && existing.ended !== true ? existing.nr : undefined
     const nr = ctx.state?.nr ?? kept ?? freeNumber(await readSessions($, nowMs, ctx), nowMs, id)
     const entry: SessionEntry = { id, state, since: seconds(nowMs), seen: nowMs, nr }
-    if (ctx.names) {
-      const name = projectName(await $.session.root())
-      if (name !== undefined) entry.name = name
-    }
+    const project = projectFull(await $.session.root())
+    if (project !== undefined) entry.project = project
+    if (ctx.title !== undefined) entry.title = ctx.title
     await $.store.set(key, entry)
-    ctx.state = { key, state, since: entry.since, nr, name: entry.name }
+    ctx.state = { key, state, since: entry.since, nr, project: entry.project, title: entry.title }
     scheduleStateSend($, ctx)
   } catch {
     // The next event tries again.
@@ -462,7 +472,8 @@ async function refreshSeen($: EngineInterface, ctx: Ctx): Promise<void> {
   }
   const entry = (await $.store.get(key)) as SessionEntry | undefined
   const fresh: SessionEntry = entry ?? { id: shortId(sessionId), state: ctx.state.state, since: ctx.state.since, seen: nowMs, nr: ctx.state.nr }
-  if (entry === undefined && ctx.state.name !== undefined) fresh.name = ctx.state.name
+  if (entry === undefined && ctx.state.project !== undefined) fresh.project = ctx.state.project
+  if (entry === undefined && ctx.state.title !== undefined) fresh.title = ctx.state.title
   await $.store.set(key, { ...fresh, seen: nowMs })
 }
 
@@ -500,6 +511,33 @@ async function endSession($: EngineInterface, ctx: Ctx): Promise<void> {
   }
 }
 
+// While dialogs are open the session waits: for a permission if one is open, else for an answer.
+const waiting = (ctx: Ctx): State | undefined =>
+  ctx.pending.size === 0 ? undefined : [...ctx.pending.values()].includes('wait') ? 'wait' : 'ask'
+const isWaiting = (ctx: Ctx) => ctx.state?.state === 'wait' || ctx.state?.state === 'ask'
+
+async function opened($: EngineInterface, ctx: Ctx, tool: unknown, input: unknown): Promise<void> {
+  ctx.pending.set(pendingKey(tool, input), QUESTION_TOOLS.has(String(tool)) ? 'ask' : 'wait')
+  await setState($, ctx, waiting(ctx) as State)
+}
+
+// The session's title changed: the entry gets it, the clock with the next send.
+async function retitle($: EngineInterface, ctx: Ctx, raw: unknown): Promise<void> {
+  try {
+    const title = sessionTitle(raw)
+    if (title === undefined || title === ctx.title) return
+    ctx.title = title
+    if (ctx.state === undefined) return
+    const entry = (await $.store.get(ctx.state.key)) as SessionEntry | undefined
+    if (entry === undefined || entry.ended === true) return
+    await $.store.set(ctx.state.key, { ...entry, title, seen: await $.clock.now() })
+    ctx.state = { ...ctx.state, title }
+    scheduleStateSend($, ctx)
+  } catch {
+    // The next prompt brings the title again.
+  }
+}
+
 // A dialog was answered (the tool ran, failed or was denied): "waits" ends once no other
 // dialog of this session is open.
 async function answered($: EngineInterface, ctx: Ctx, tool: unknown, input: unknown): Promise<void> {
@@ -512,13 +550,14 @@ async function answered($: EngineInterface, ctx: Ctx, tool: unknown, input: unkn
     if (same === undefined) return
     ctx.pending.delete(same)
   }
-  if (ctx.pending.size === 0 && ctx.state?.state === 'wait') await setState($, ctx, 'work')
+  if (!isWaiting(ctx)) return
+  await setState($, ctx, waiting(ctx) ?? 'work')
 }
 
 // The main loop sends its next request: every tool result is back, no dialog is open.
 async function movedOn($: EngineInterface, ctx: Ctx): Promise<void> {
   ctx.pending.clear()
-  if (ctx.state?.state === 'wait') await setState($, ctx, 'work')
+  if (isWaiting(ctx)) await setState($, ctx, 'work')
 }
 
 async function recordMeasurement($: EngineInterface, ctx: Ctx, rateLimits: readonly SessionRateLimit[]): Promise<void> {
@@ -584,7 +623,7 @@ const iso = (ms: unknown) => (typeof ms === 'number' ? new Date(ms).toISOString(
 async function statusText($: EngineInterface, ctx: Ctx): Promise<string> {
   const lines: string[] = []
   lines.push(`Clock: ${ctx.address === '' ? 'no address set, nothing is sent' : ctx.address}, app ${ctx.app}`)
-  lines.push(`This session: ${ctx.state?.state ?? 'no state yet'}; project names ${ctx.names ? 'sent' : 'not sent'}`)
+  lines.push(`This session: ${ctx.state?.state ?? 'no state yet'}; project ${ctx.state?.project ?? '?'}; title ${ctx.title ?? 'not known yet'}`)
   try {
     const sent = (await $.store.get(SENT_KEY)) as Sent | undefined
     const diag = ((await $.store.get(DIAG_KEY)) ?? {}) as Record<string, any>
@@ -619,7 +658,6 @@ export const register: Register = (on, options) => {
     retryPending: false,
     retried503: false,
     lastAttempt: 0,
-    names: options.project_names === true || options.project_names === 'true',
     stateDebounced: false,
     throttled: false,
     pending: new Map(),
@@ -650,11 +688,13 @@ export const register: Register = (on, options) => {
     text: 'Claude Limits: status not readable.',
   }))
 
-  // Session states, measured in plan step V2-1 (logs/2026-11-28_v2-1_ereignis-messung.jsonl):
-  // works from the main loop's turn start until its end; waits while a permission dialog or
-  // a question is put to the person (PermissionRequest, also for AskUserQuestion and for a
-  // subagent's dialog); each dialog ends when its tool ran, failed or was denied, and all of
-  // them when the main loop sends its next request; done at the end of the main loop's turn.
+  // Session states, measured in plan steps V2-1 and V3-1 (logs/2026-11-28_v2-1_ereignis-messung.jsonl,
+  // logs/2026-11-29_v3-1_messung-titel-plan-esc.jsonl): works from the main loop's turn start until
+  // its end; waits while a permission dialog is open, asks while a question or a plan waits
+  // (PermissionRequest with AskUserQuestion or ExitPlanMode), also for a subagent's dialog; each
+  // dialog ends when its tool ran, failed or was denied, and all of them when the main loop sends
+  // its next request; done when the main loop's turn ends with an answer, fail when it ends
+  // aborted (Esc), refused or with an error.
   // No hook on tool.call or tool.run: such a hook turns off running tools in the background.
   // So an approved tool still shows "waits" until it has run.
   on('turn.start', async ($, e, next) => {
@@ -662,15 +702,13 @@ export const register: Register = (on, options) => {
     return next(e)
   })
   on('turn.step', async function* ($, e, next) {
-    if (main(e) && (ctx.pending.size > 0 || ctx.state?.state === 'wait')) await movedOn($, ctx)
+    if (main(e) && (ctx.pending.size > 0 || isWaiting(ctx))) await movedOn($, ctx)
     return yield* next(e)
   })
   // These hooks only watch: whatever fails, the verdict beneath stands unchanged.
-  on('classic.PermissionRequest', async ($, e, next) => {
-    ctx.pending.set(pendingKey(e.tool_name, e.tool_input), await $.clock.now())
-    await setState($, ctx, 'wait')
-    return next(e)
-  }).catch(($, e, next) => next(e))
+  on('classic.PermissionRequest', async ($, e, next) => (await opened($, ctx, e.tool_name, e.tool_input), next(e))).catch(($, e, next) =>
+    next(e),
+  )
   on('classic.PermissionDenied', async ($, e, next) => (await answered($, ctx, e.tool_name, e.tool_input), next(e))).catch(($, e, next) =>
     next(e),
   )
@@ -682,9 +720,16 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (main(e)) {
       ctx.pending.clear()
-      await setState($, ctx, 'done')
+      await setState($, ctx, e.reason === 'answer' ? 'done' : 'fail')
     }
     return result
   })
+  on('classic.StopFailure', async ($, e, next) => ((e as { agent_id?: string }).agent_id === undefined && (await setState($, ctx, 'fail')), next(e))).catch(
+    ($, e, next) => next(e),
+  )
+  // The title (measured in plan step V3-1, logs/2026-11-29_v3-1_messung-titel-plan-esc.jsonl):
+  // missing at the first prompt of a new session, then carried by every UserPromptSubmit.
+  on('classic.SessionStart', async ($, e, next) => (await retitle($, ctx, e.session_title), next(e))).catch(($, e, next) => next(e))
+  on('classic.UserPromptSubmit', async ($, e, next) => (await retitle($, ctx, e.session_title), next(e))).catch(($, e, next) => next(e))
   on('session.end', async ($, e, next) => (await endSession($, ctx), next(e)))
 }

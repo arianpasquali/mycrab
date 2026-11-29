@@ -19,20 +19,24 @@ The project has two parts. A script on the clock draws everything. A mod in Clau
 
 Clawd's mood follows your usage: relaxed below 25 %, content from 25 %, concentrated from 50 %, sweating from 75 % and asleep from 95 %. While Claude is working in one of your sessions, a white dot runs above his head.
 
-Next to Clawd, the clock rotates through these pages, 6 seconds each:
+Each time the app comes up, Clawd first walks in from the right to his place. Then the clock rotates through these pages, 6 seconds each by default:
 
 | Page | What it shows | When it appears |
 | --- | --- | --- |
-| Waiting for you | a blinking `!` and the project name or number | a session waits for your permission or an answer |
+| Waiting for you | the project and the title of the waiting session, Clawd with a blinking `!` (permission) or `?` (question or plan) | a session waits for you |
 | 5h | percent used, time left and a bar | your plan has a 5-hour limit |
 | 7d | percent used, time left and a bar with a pace dot | your plan has a weekly limit |
 | Overview | both limits with thin bars | your plan has both limits |
-| Sessions | one symbol per session: dots for working, `!` for waiting, a star for done | at least one session is running |
+| Project | one page per project: its name on top, the titles of its sessions running below | at least one session is running |
 | Status | Clawd walks across the display with your last known usage and its time | no current data, if you turn this on |
+
+On a project page, Clawd shows the state of the session whose title is passing the middle: working (a running dot), waiting for your permission (`!`), asking you something (`?`), done (a star) or stopped by an error or by you (`x x` eyes). Names and titles run at 4 characters per second. A project name that is too long runs through once and then stands at its start. A project page stays at least 6 seconds for each of its sessions, and longer until all its titles have run through once.
 
 The numbers turn yellow at 50 %, orange at 75 % and red at 95 %. The blue dot on the 7d bar shows how much of the week has passed. If the filled part of the bar reaches past the dot, you are using your limit faster than the week goes by.
 
-The app moves to the front of the rotation once when a limit reaches 75 % and once at 95 %, and each time a session starts waiting for you. After you approve a command, the "waiting for you" page stays until that command has finished, because Claude Code reports the approval only then. Without project names, each session keeps its number for as long as it runs.
+The app moves to the front of the rotation once when a limit reaches 75 % and once at 95 %, and each time a session starts waiting for you. After you approve a command, the "waiting for you" page stays until that command has finished, because Claude Code reports the approval only then.
+
+A new session shows as `Session 1`, `Session 2` and so on until Claude Code has given it a title, usually after your second message. The clock shows up to 5 sessions across all projects. Two project folders with the same name share one page.
 
 ## Installation
 
@@ -63,7 +67,6 @@ During the installation, enter these settings:
 | --- | --- | --- |
 | Clock address | none | The IP address or host name of your clock, for example `192.168.1.50` or `awtrix.local`. Nothing is sent until you enter one. |
 | App name on the clock | `ClaudeLimits` | The name from the **Apps** tab. |
-| Send project names | on | Sends a short form of each session's project folder name, up to 7 capital letters such as `GARDEN`, so the clock can show it. Turned off, the clock shows a number for each session. |
 
 To change a setting later, pass the new value from a shell. Settings you leave out keep their values:
 
@@ -83,9 +86,10 @@ On the clock's **Apps** tab, press **⚙** in the row of Claude Limits:
 | --- | --- | --- |
 | Language | English | Labels `5h` and `7d`, or `5H` and `7T` in German. |
 | 5-hour page, 7-day page, Overview page | on | Turns single pages off. |
-| Sessions | `icons` | `icons` shows one page with a symbol per session, `each` shows one page per session, `off` hides the sessions page. The dot above Clawd and the "waiting for you" page stay. |
+| Project pages | on | Turned off, the clock shows no project pages. The dot above Clawd and the "waiting for you" page stay. |
+| Intro animation | on | Clawd walks in each time the app comes up. |
 | Page change | `auto` | `auto` changes pages on its own. `knob` changes them when you turn the knob left or right. Pressing the knob still sets brightness and volume. |
-| Seconds per page | 6 | From 3 to 30. |
+| Seconds for each page | 6 | One setting each for the "waiting for you" page, 5h, 7d, the overview, each session on a project page, and the status page. From 3 to 30. A page with running titles stays until they have run through once. |
 | Without current data | `hide` | `hide` removes the app from the rotation. `status` shows Clawd walking with your last known usage. |
 
 ## When nothing shows up
@@ -98,7 +102,7 @@ On the clock's **Apps** tab, press **⚙** in the row of Claude Limits:
 
 ## Privacy
 
-The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. It contains percentages, times and the state of each session (working, waiting or done). It contains nothing that identifies you or your account, and the session IDs stay on your computer. It also contains the short project names, unless you turn off **Send project names**.
+The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. It contains percentages, times, and for each session its state, the name of its project folder and its title. It contains nothing that identifies your account, and the session IDs stay on your computer. Anyone on your network who can open the clock's web UI can read the project names and session titles there.
 
 ## Update and remove
 

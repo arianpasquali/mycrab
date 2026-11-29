@@ -58,7 +58,7 @@
       }
     }
   },
-  "_comment_sessions": "Templates for the `sessions` value (v2): the state of each local Claude Code session. Times are offsets in seconds relative to 'now'; seq is sentAt in milliseconds. id is 6 characters of a hash of the session id, name (optional, only with the mod setting project_names) at most 7 ASCII capitals, digits, '-' or '_'. nr is the session's number on the clock (1 to 99, kept for the life of the session). At most 5 entries, waiting before working before done. The names here are made up.",
+  "_comment_sessions": "Templates for the `sessions` value: the state of each local Claude Code session. Times are offsets in seconds relative to 'now'; seq is sentAt in milliseconds. id is 6 characters of a hash of the session id, nr the session's number on the clock (1 to 99, kept for the life of the session). project is the project folder's name as it is written, title the session's title (both printable ASCII, umlauts written out, at most 40 and 60 characters; the title is missing until Claude Code reports it). state is wait (permission dialog), ask (question or plan to approve), work, fail (turn aborted, refused or ended with an error) or done. At most 5 entries, ordered wait, ask, work, fail, done. The names here are made up.",
   "sessions_variants": {
     "work": {
       "sentAt": 0,
@@ -66,9 +66,11 @@
       "list": [
         {
           "id": "k3x9qa",
+          "nr": 1,
+          "project": "home-garden",
+          "title": "Water plan for the beds",
           "state": "work",
-          "since": -40,
-          "nr": 1
+          "since": -40
         }
       ]
     },
@@ -78,10 +80,38 @@
       "list": [
         {
           "id": "k3x9qa",
-          "name": "GARDEN",
+          "nr": 1,
+          "project": "home-garden",
+          "title": "Water plan for the beds",
           "state": "wait",
-          "since": -5,
-          "nr": 1
+          "since": -5
+        }
+      ]
+    },
+    "ask": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "nr": 1,
+          "project": "home-garden",
+          "title": "Pick a pump",
+          "state": "ask",
+          "since": -5
+        }
+      ]
+    },
+    "fail": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "nr": 1,
+          "project": "home-garden",
+          "state": "fail",
+          "since": -30
         }
       ]
     },
@@ -91,9 +121,11 @@
       "list": [
         {
           "id": "k3x9qa",
+          "nr": 1,
+          "project": "home-garden",
+          "title": "Water plan for the beds",
           "state": "done",
-          "since": -300,
-          "nr": 1
+          "since": -300
         }
       ]
     },
@@ -103,37 +135,42 @@
       "list": [
         {
           "id": "p0w2lm",
-          "name": "GARDEN",
+          "nr": 2,
+          "project": "home-garden",
+          "title": "Pick a pump",
           "state": "wait",
-          "since": -12,
-          "nr": 1
-        },
-        {
-          "id": "k3x9qa",
-          "name": "WEB",
-          "state": "work",
-          "since": -60,
-          "nr": 2
+          "since": -12
         },
         {
           "id": "z81bcd",
-          "name": "NOTES",
+          "nr": 3,
+          "project": "recipe-notes",
+          "title": "Sort the soups",
+          "state": "ask",
+          "since": -20
+        },
+        {
+          "id": "k3x9qa",
+          "nr": 1,
+          "project": "home-garden",
+          "title": "Water plan for the beds",
           "state": "work",
-          "since": -200,
-          "nr": 3
+          "since": -60
         },
         {
           "id": "a7c4ee",
-          "state": "done",
-          "since": -30,
-          "nr": 4
+          "nr": 4,
+          "project": "web",
+          "state": "fail",
+          "since": -30
         },
         {
           "id": "m2n8rt",
-          "name": "API",
+          "nr": 5,
+          "project": "recipe-notes",
+          "title": "Shopping list export",
           "state": "done",
-          "since": -900,
-          "nr": 5
+          "since": -900
         }
       ]
     },
@@ -148,9 +185,10 @@
       "list": [
         {
           "id": "k3x9qa",
+          "nr": 1,
+          "project": "home-garden",
           "state": "wait",
-          "since": -820,
-          "nr": 1
+          "since": -820
         }
       ]
     }
@@ -214,42 +252,18 @@
         }
       ]
     },
-    "name_too_long": {
-      "sentAt": 0,
-      "validUntil": 720,
-      "list": [
-        {
-          "id": "k3x9qa",
-          "name": "GARDENING",
-          "state": "work",
-          "since": -5
-        }
-      ]
-    },
-    "name_not_ascii": {
-      "sentAt": 0,
-      "validUntil": 720,
-      "list": [
-        {
-          "id": "k3x9qa",
-          "name": "GÄRTEN",
-          "state": "work",
-          "since": -5
-        }
-      ]
-    },
     "wrong_order": {
       "sentAt": 0,
       "validUntil": 720,
       "list": [
         {
           "id": "k3x9qa",
-          "state": "work",
+          "state": "done",
           "since": -5
         },
         {
           "id": "p0w2lm",
-          "state": "wait",
+          "state": "ask",
           "since": -5
         }
       ]
@@ -263,6 +277,42 @@
           "state": "work",
           "since": -5,
           "nr": 0
+        }
+      ]
+    },
+    "project_too_long": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "project": "ppppppppppppppppppppppppppppppppppppppppp",
+          "state": "work",
+          "since": -5
+        }
+      ]
+    },
+    "title_not_ascii": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "title": "Gärten",
+          "state": "work",
+          "since": -5
+        }
+      ]
+    },
+    "old_name_field": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "name": "GARDEN",
+          "state": "work",
+          "since": -5
         }
       ]
     }

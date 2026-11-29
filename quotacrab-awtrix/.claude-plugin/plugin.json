@@ -1,7 +1,7 @@
 {
   "name": "quotacrab-awtrix",
-  "version": "0.2.2",
-  "description": "Sends your Claude plan usage and the state of your local Claude Code sessions to the Claude Limits app on an AWTRIX NG clock. Unofficial fan project, not affiliated with or endorsed by Anthropic.",
+  "version": "0.3.0",
+  "description": "Sends your Claude plan usage and the state, project and title of each local Claude Code session to the Claude Limits app on an AWTRIX NG clock. Unofficial fan project, not affiliated with or endorsed by Anthropic.",
   "author": {
     "name": "marcomarkl",
     "url": "https://github.com/marcomarkl"
@@ -18,12 +18,6 @@
       "title": "App name on the clock",
       "description": "Install name of the Claude Limits script on the clock (see the Apps tab of the clock's web UI).",
       "default": "ClaudeLimits"
-    },
-    "project_names": {
-      "type": "boolean",
-      "title": "Send project names",
-      "description": "Also send the name of each session's project folder (at most 7 capitals, e.g. GARDEN) so the clock can show it instead of a number. On by default. The names travel unencrypted over your local network; turn this off to send numbers only.",
-      "default": true
     }
   }
 }
