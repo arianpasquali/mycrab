@@ -1,7 +1,7 @@
 # @name    ClaudeLimits
 # @desc    Your Claude plan usage (5-hour and weekly limits) and what your Claude Code sessions are doing, with a pixel Clawd whose mood follows your usage. Needs the Claude Code mod quotacrab-awtrix. Unofficial fan project, not affiliated with or endorsed by Anthropic.
 # @author  marcomarkl
-# @version 2.1.0
+# @version 2.1.1
 # @display 52x16
 # @config  lang         select "Language"                     default=English options=English,Deutsch help="Labels: 5h/7d or 5H/7T"
 # @config  p5h          bool   "5-hour page"                  default=true
