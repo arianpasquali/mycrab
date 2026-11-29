@@ -19,7 +19,7 @@ The project has two parts. A script on the clock draws everything. A mod in Clau
 
 Clawd's mood follows your usage: relaxed below 25 %, content from 25 %, concentrated from 50 %, sweating from 75 % and asleep from 95 %. While Claude is working in one of your sessions, a white dot runs above his head.
 
-Each time the app comes up, Clawd first walks in from the right to his place. Then the clock rotates through these pages, 6 seconds each by default:
+Each time the app comes up, Clawd first walks in from the right to his place. Then the clock shows these pages, 6 seconds each by default. With the setting **Each turn** on `one`, it shows only the next page each time:
 
 | Page | What it shows | When it appears |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Each time the app comes up, Clawd first walks in from the right to his place. Th
 
 On a project page, Clawd shows the state of the session whose title is passing the middle: working (a running dot), waiting for your permission (`!`), asking you something (`?`), done (a star) or stopped by an error or by you (`x x` eyes). Names and titles run at 4 characters per second. A project name that is too long runs through once and then stands at its start. A project page stays at least 6 seconds for each of its sessions, and longer until all its titles have run through once.
 
-The numbers turn yellow at 50 %, orange at 75 % and red at 95 %. The blue dot on the 7d bar shows how much of the week has passed. If the filled part of the bar reaches past the dot, you are using your limit faster than the week goes by.
+By default the bar and the percent are green, turn yellow at 75 % and red at 95 %, the same points at which Clawd starts to sweat and falls asleep. You can choose your own color for each of these stages. The blue dot on the 7d bar shows how much of the week has passed. If the filled part of the bar reaches past the dot, you are using your limit faster than the week goes by.
 
 The app moves to the front of the rotation once when a limit reaches 75 % and once at 95 %, and each time a session starts waiting for you. After you approve a command, the "waiting for you" page stays until that command has finished, because Claude Code reports the approval only then.
 
@@ -80,17 +80,24 @@ The first values appear on the clock after the first answer in a Claude Code ses
 
 ### 3. Adjust the app on the clock
 
-On the clock's **Apps** tab, press **⚙** in the row of Claude Limits:
+On the clock's **Apps** tab, press **⚙** in the row of Claude Limits. The settings come in groups, one per page, after a general group. Every number of seconds goes from 3 to 30.
 
-| Setting | Default | What it does |
-| --- | --- | --- |
-| Language | English | Labels `5h` and `7d`, or `5H` and `7T` in German. |
-| 5-hour page, 7-day page, Overview page | on | Turns single pages off. |
-| Project pages | on | Turned off, the clock shows no project pages. The dot above Clawd and the "waiting for you" page stay. |
-| Intro animation | on | Clawd walks in each time the app comes up. |
-| Page change | `auto` | `auto` changes pages on its own. `knob` changes them when you turn the knob left or right. Pressing the knob still sets brightness and volume. |
-| Seconds for each page | 6 | One setting each for the "waiting for you" page, 5h, 7d, the overview, each session on a project page, and the status page. From 3 to 30. A page with running titles stays until they have run through once. |
-| Without current data | `hide` | `hide` removes the app from the rotation. `status` shows Clawd walking with your last known usage. |
+| Group | Setting | Default | What it does |
+| --- | --- | --- | --- |
+| General | Language | English | Labels `5h` and `7d`, or `5H` and `7T` in German. |
+| General | Each turn | `all` | `all` shows every page that is on each time the app comes up. `one` shows only the next page, so each turn brings a different one. A session waiting for you still comes first. Works only with the page change `auto`. |
+| General | Page change | `auto` | `auto` changes pages on its own. `knob` changes them when you turn the knob left or right. Pressing the knob still sets brightness and volume. |
+| General | Intro animation | on | Clawd walks in each time the app comes up. |
+| Waiting for you | Seconds | 6 | How long the page stays, longer until its title has run through once. |
+| 5-hour page, 7-day page, Overview | Show | on | Turns the page off. The overview appears only when your plan has both limits. |
+| 5-hour page, 7-day page, Overview | Seconds | 6 | How long the page stays. |
+| 5-hour page, 7-day page, Overview | 0 to 25 %, 25 to 50 %, 50 to 75 %, 75 to 95 %, 95 to 100 % | green, green, green, yellow, red | The color of the bar and the percent at each of Clawd's moods. Above 100 %, the color for 95 to 100 % applies. |
+| 5-hour page, 7-day page, Overview | Bar background | dark grey | The part of the bar that is not filled. |
+| 7-day page | Pace mark | blue | The dot that shows how much of the week has passed. |
+| Project pages | Show | on | Turned off, the clock shows no project pages. The dot above Clawd and the "waiting for you" page stay. |
+| Project pages | Seconds per session | 6 | A project page stays this long for each of its sessions, longer until its name and titles have run through once. |
+| Status page | Without current data | `hide` | `hide` removes the app from the rotation. `status` shows Clawd walking with your last known usage. |
+| Status page | Seconds | 6 | How long the status page stays. |
 
 ## When nothing shows up
 

@@ -49,7 +49,7 @@ The script groups the sessions by `project`. An entry without `project` uses `na
 
 ## Keys the script keeps
 
-The script stores `last` (the newest `limits` it took), `slast` (the newest `sessions`), `jump` and `wjump` (jumps already made), `page` and `pstart` (the page in knob mode and when it started), `pshift` (the start of the automatic page order, so a page the app jumps to gets its full time), `intro0` (when the intro started), and `shown` and `showdur` (the current appearance, `showdur` 0 once the app has left the display). Every PATCH restarts the script, so the running titles take their position from these times. The mod never sends these keys, and none of them has the name of a setting.
+The script stores `last` (the newest `limits` it took), `slast` (the newest `sessions`), `jump` and `wjump` (jumps already made), `page` and `pstart` (the page in knob mode and when it started), `pshift` (the start of the automatic page order, so a page the app jumps to gets its full time), `intro0` (when the intro started), `shown` and `showdur` (the current appearance, `showdur` 0 once the app has left the display), and, with **Each turn** on `one`, `turn` (the page shown last in the rotation) and `pick` (the page of the running appearance). Every PATCH restarts the script, so the running titles take their position from these times. The mod never sends these keys, and none of them has the name of a setting.
 
 ## Tools
 

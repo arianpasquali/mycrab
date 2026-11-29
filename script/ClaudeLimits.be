@@ -1,22 +1,42 @@
 # @name    ClaudeLimits
 # @desc    Your Claude plan usage (5-hour and weekly limits) and what your Claude Code sessions are doing, with a pixel Clawd whose mood follows your usage. Needs the Claude Code mod quotacrab-awtrix. Unofficial fan project, not affiliated with or endorsed by Anthropic.
 # @author  marcomarkl
-# @version 2.1.1
+# @version 2.2.0
 # @display 52x16
-# @config  lang         select "Language"                     default=English options=English,Deutsch help="Labels: 5h/7d or 5H/7T"
-# @config  p5h          bool   "5-hour page"                  default=true
-# @config  p7d          bool   "7-day page"                   default=true
-# @config  poverview    bool   "Overview page"                default=true help="Both limits on one page; only when both are there"
-# @config  pprojects    bool   "Project pages"                default=true help="One page per project, its sessions one after the other"
-# @config  intro        bool   "Intro animation"              default=true help="Clawd walks in each time the app appears"
-# @config  paging       select "Page change"                  default=auto options=auto,knob help="knob: turn the knob left or right"
-# @config  sec_wait     number "Seconds: waiting for you"     default=6 min=3 max=30 unit=s
-# @config  sec_5h       number "Seconds: 5-hour page"         default=6 min=3 max=30 unit=s
-# @config  sec_7d       number "Seconds: 7-day page"          default=6 min=3 max=30 unit=s
-# @config  sec_overview number "Seconds: overview"            default=6 min=3 max=30 unit=s
-# @config  sec_session  number "Seconds per session"          default=6 min=3 max=30 unit=s help="Per session on a project page, longer if its titles need more time to run through once"
-# @config  sec_status   number "Seconds: status"              default=6 min=3 max=30 unit=s
-# @config  nodata       select "Without current data"         default=hide options=hide,status help="status: Clawd walks across with the last value"
+# @config  lang         select "Language"             default=English options=English,Deutsch group="General" help="Labels 5h/7d or 5H/7T"
+# @config  perturn      select "Each turn"            default=all options=all,one group="General" help="all: every page that is on. one: the next page each time (auto only)"
+# @config  paging       select "Page change"          default=auto options=auto,knob group="General" help="knob: turn the knob left or right"
+# @config  intro        bool   "Intro animation"      default=true group="General" help="Clawd walks in each time the app appears"
+# @config  sec_wait     number "Seconds"              default=6 min=3 max=30 unit=s group="Waiting for you"
+# @config  p5h          bool   "Show"                 default=true group="5-hour page"
+# @config  sec_5h       number "Seconds"              default=6 min=3 max=30 unit=s group="5-hour page"
+# @config  c5h_1        color  "0 to 25 %"             default=#40E040 group="5-hour page" help="Bar and percent; above 100 % uses 95 to 100 %"
+# @config  c5h_2        color  "25 to 50 %"             default=#40E040 group="5-hour page"
+# @config  c5h_3        color  "50 to 75 %"             default=#40E040 group="5-hour page"
+# @config  c5h_4        color  "75 to 95 %"             default=#FFD030 group="5-hour page"
+# @config  c5h_5        color  "95 to 100 %"             default=#FF3020 group="5-hour page"
+# @config  c5h_bg       color  "Bar background"       default=#202020 group="5-hour page"
+# @config  p7d          bool   "Show"                 default=true group="7-day page"
+# @config  sec_7d       number "Seconds"              default=6 min=3 max=30 unit=s group="7-day page"
+# @config  c7d_1        color  "0 to 25 %"             default=#40E040 group="7-day page" help="Bar and percent; above 100 % uses 95 to 100 %"
+# @config  c7d_2        color  "25 to 50 %"             default=#40E040 group="7-day page"
+# @config  c7d_3        color  "50 to 75 %"             default=#40E040 group="7-day page"
+# @config  c7d_4        color  "75 to 95 %"             default=#FFD030 group="7-day page"
+# @config  c7d_5        color  "95 to 100 %"             default=#FF3020 group="7-day page"
+# @config  c7d_bg       color  "Bar background"       default=#202020 group="7-day page"
+# @config  c7d_pace     color  "Pace mark"            default=#8080FF group="7-day page" help="Share of the week gone"
+# @config  poverview    bool   "Show"                 default=true group="Overview" help="Both limits; only when both are there"
+# @config  sec_overview number "Seconds"              default=6 min=3 max=30 unit=s group="Overview"
+# @config  cov_1        color  "0 to 25 %"             default=#40E040 group="Overview" help="Bars and percents; above 100 % uses 95 to 100 %"
+# @config  cov_2        color  "25 to 50 %"             default=#40E040 group="Overview"
+# @config  cov_3        color  "50 to 75 %"             default=#40E040 group="Overview"
+# @config  cov_4        color  "75 to 95 %"             default=#FFD030 group="Overview"
+# @config  cov_5        color  "95 to 100 %"             default=#FF3020 group="Overview"
+# @config  cov_bg       color  "Bar background"       default=#202020 group="Overview"
+# @config  pprojects    bool   "Show"                 default=true group="Project pages" help="One page per project, its sessions one after the other"
+# @config  sec_session  number "Seconds per session"  default=6 min=3 max=30 unit=s group="Project pages" help="Per session on a project page, longer if its titles need more time to run through once"
+# @config  nodata       select "Without current data" default=hide options=hide,status group="Status page" help="status: Clawd walks across with the last value"
+# @config  sec_status   number "Seconds"              default=6 min=3 max=30 unit=s group="Status page"
 
 # Data: the mod quotacrab-awtrix writes {"limits": {...}, "sessions": {...}} with
 # PATCH /api/v1/apps/<app>/data, see schema/sample.json and docs/data-interface.md in
@@ -24,7 +44,8 @@
 # that has to survive lives in the store: last (newest limits taken), slast (newest
 # sessions taken), jump and wjump (jumps done), page and pstart (knob), pshift (the start
 # of the page order), intro0 (start of the intro), shown and showdur (the current
-# appearance).
+# appearance), turn and pick (with "Each turn: one": the page shown last in the rotation and
+# the page of the running appearance).
 
 # --- frames: generated by tools/clawd.py, do not edit by hand ---
 var CLAWD = {
@@ -140,6 +161,10 @@ var WHITE = 0xFFFFFF
 var NAME = 0xE0E0E0
 var DIM = 0x808080
 var PACE = 0x8080FF
+var VALUE = 0xE0E0E0
+# default bar colors per mood stage (stage_of: from 25, 50, 75, 95 %) and the background
+var BAND = [0x40E040, 0x40E040, 0x40E040, 0xFFD030, 0xFF3020]
+var TRACK = 0x202020
 var MIN_EPOCH_MS = 1700000000000
 var WEEK_S = 604800
 var X0 = 18
@@ -162,16 +187,16 @@ def stage_of(p)
   return 1
 end
 
-def stage_color(p)
-  if p >= 100 return 0xFF2010 end
-  if p >= 95 return 0xFF3020 end
-  if p >= 75 return 0xFF8020 end
-  if p >= 50 return 0xFFD030 end
-  return 0x40E040
+# A color setting (the clock stores colors as numbers 0xRRGGBB), else the default.
+def color_of(key, dflt)
+  var v = store.get(key)
+  return type(v) == "int" ? v : dflt
 end
 
-def track_color(p)
-  return p >= 75 ? 0x3A1C06 : 0x202020
+# The bar and percent color of page `pre` (c5h, c7d, cov) at p %: one per mood stage.
+def band_color(pre, p)
+  var st = stage_of(p)
+  return color_of(pre + "_" + str(st), BAND[st - 1])
 end
 
 def modn(a, n)
@@ -409,8 +434,55 @@ class ClaudeLimits
     return self.pages().size() > 0
   end
 
+  # A page's identity across lists: its kind, for a project page also the project.
+  def key_of(pg)
+    return pg[0] == "proj" ? "proj:" + pg[1][0] : pg[0]
+  end
+
+  def one_mode()
+    return store.get("perturn", "all") == "one" && store.get("paging", "auto") != "knob"
+  end
+
+  # The pages of this appearance: all of them, or with "Each turn: one" just the picked one.
+  # The pick is made when no appearance is running (also by duration(), which the clock calls
+  # before the first frame) and kept in the store, so a restart by PATCH keeps it. A waiting
+  # session comes first; otherwise the next page after the one shown last (turn), found by
+  # its kind and project, so pages that come or go skip nothing.
+  def view()
+    var ps = self.pages()
+    if !self.one_mode() || ps.size() == 0 return ps end
+    var now = epoch_ms()
+    var pk = store.get("pick")
+    if pk == nil || now - pk.find("at", 0) >= pk.find("dur", 0) + 3000
+      var i = self.index_of(ps, "wait")
+      var from = "wait"
+      if i < 0
+        from = "turn"
+        var last = store.get("turn")
+        var j = 0
+        i = 0
+        while j < ps.size()
+          if self.key_of(ps[j]) == last i = (j + 1) % ps.size() end
+          j += 1
+        end
+        store.set("turn", self.key_of(ps[i]))
+      end
+      pk = self.pick(ps[i], from)
+    end
+    for pg : ps
+      if self.key_of(pg) == pk.find("kind") return [pg] end
+    end
+    return [ps[0]]
+  end
+
+  def pick(pg, from)
+    var pk = {"kind": self.key_of(pg), "from": from, "at": epoch_ms(), "dur": pg[2] + (self.intro_on() ? INTRO_MS : 0)}
+    store.set("pick", pk)
+    return pk
+  end
+
   def duration()
-    var c = self.cycle(self.pages())
+    var c = self.cycle(self.view())
     if c < 1000 c = 1000 end
     return c + (self.intro_on() ? INTRO_MS : 0)
   end
@@ -422,6 +494,7 @@ class ClaudeLimits
   # within half a second calls neither. So a restart while shown keeps the running appearance.
   def on_hide()
     store.set("showdur", 0)
+    if store.get("pick") != nil store.set("pick", nil) end
   end
 
   def begin(now)
@@ -430,7 +503,7 @@ class ClaudeLimits
     var gap = dur == 0 || (fresh ? now - store.get("shown", 0) >= dur : now - self.drawn > 1000)
     self.drawn = now
     if !gap return end
-    var ps = self.pages()
+    var ps = self.view()
     var target = 0
     if store.get("paging", "auto") == "knob" && ps.size() > 0 && self.index_of(ps, "wait") != 0
       target = modn(store.get("page", 0), ps.size())
@@ -495,6 +568,11 @@ class ClaudeLimits
   # A jump starts an appearance with page i (after the intro).
   def jump(ps, i, what)
     if rotation.show()
+      if self.one_mode()
+        self.pick(ps[i], "jump")
+        ps = self.view()
+        i = 0
+      end
       self.appear(ps, i)
       self.drawn = epoch_ms()
       log("ClaudeLimits jump " + what)
@@ -604,18 +682,18 @@ class ClaudeLimits
     text(52 - sw, baseline, "%", LABEL)
   end
 
-  # Bar from x 18 to 51: fill in the stage color with a white end, track tinted from 75 %,
-  # pace marker (share of the 7 days gone) on top. rows: the rows it covers.
-  def bar(p, y, rows, pace_f)
+  # Bar from x 18 to 51 in the colors of page `pre`: background, fill in the color of the mood
+  # stage with a white end, pace marker (share of the 7 days gone) on top. rows: the rows it covers.
+  def bar(p, y, rows, pace_f, pre)
     var w = int(p * SPAN / 100 + 0.5)
     if w > SPAN w = SPAN end
     if p > 0 && w < 1 w = 1 end
-    rect_fill(X0, y, SPAN, rows, track_color(p))
+    rect_fill(X0, y, SPAN, rows, color_of(pre + "_bg", TRACK))
     if w > 0
-      rect_fill(X0, y, w, rows, stage_color(p))
+      rect_fill(X0, y, w, rows, band_color(pre, p))
       rect_fill(X0 + w - 1, y, 1, rows, WHITE)
     end
-    if pace_f != nil rect_fill(X0 + int(pace_f * (SPAN - 1)), y, 1, rows, PACE) end
+    if pace_f != nil rect_fill(X0 + int(pace_f * (SPAN - 1)), y, 1, rows, color_of("c7d_pace", PACE)) end
   end
 
   def pace(e)
@@ -632,9 +710,10 @@ class ClaudeLimits
     # time left without a symbol (design decision, Nov 2026); under 2 px to the label the hours go
     var rest = self.left(e[2], false)
     if 52 - text_ink_width(rest) - (X0 + text_ink_width(lab)) < 2 rest = self.left(e[2], true) end
-    text(52 - text_ink_width(rest), 6, rest, LABEL)
-    self.percent(e[1], 12, stage_color(e[1]))
-    self.bar(e[1], 14, 2, self.pace(e))
+    text(52 - text_ink_width(rest), 6, rest, VALUE)
+    var pre = e[0] == "five_hour" ? "c5h" : "c7d"
+    self.percent(e[1], 12, band_color(pre, e[1]))
+    self.bar(e[1], 14, 2, self.pace(e), pre)
   end
 
   def page_overview(ws, working, t)
@@ -644,8 +723,8 @@ class ClaudeLimits
       var e = r[0]
       font("small")
       text(X0, r[1], self.label(e[0]), LABEL)
-      self.percent(e[1], r[1], stage_color(e[1]))
-      self.bar(e[1], r[1] + 1, 1, nil)
+      self.percent(e[1], r[1], band_color("cov", e[1]))
+      self.bar(e[1], r[1] + 1, 1, nil, "cov")
     end
   end
 
@@ -808,7 +887,7 @@ class ClaudeLimits
       self.page_intro(il, t)
       return
     end
-    var ps = self.pages()
+    var ps = self.view()
     if ps.size() == 0
       self.page_status(t)
       return
