@@ -14,7 +14,7 @@
 # @config  sec_5h       number "Seconds: 5-hour page"         default=6 min=3 max=30 unit=s
 # @config  sec_7d       number "Seconds: 7-day page"          default=6 min=3 max=30 unit=s
 # @config  sec_overview number "Seconds: overview"            default=6 min=3 max=30 unit=s
-# @config  sec_session  number "Seconds per session"          default=6 min=3 max=30 unit=s help="A project page stays at least this long for each of its sessions, longer until its titles have run through once"
+# @config  sec_session  number "Seconds per session"          default=6 min=3 max=30 unit=s help="Per session on a project page, longer if its titles need more time to run through once"
 # @config  sec_status   number "Seconds: status"              default=6 min=3 max=30 unit=s
 # @config  nodata       select "Without current data"         default=hide options=hide,status help="status: Clawd walks across with the last value"
 
