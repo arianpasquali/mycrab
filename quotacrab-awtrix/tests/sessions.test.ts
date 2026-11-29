@@ -7,6 +7,7 @@ import { freeNumber, projectName, sessionList, shortId } from '../hooks/register
 
 const OPTIONS = { clock_address: '10.0.0.9', app_name: 'ClaudeLimits' }
 const NAMES = { ...OPTIONS, project_names: true }
+const NO_NAMES = { ...OPTIONS, project_names: false }
 const T0 = Date.parse('2026-11-28T20:00:00Z')
 const MIN = 60_000
 const SID = '7c1e9a52-4f0b-4d3a-9b8e-2f6d1c0a5e77'
@@ -81,7 +82,7 @@ test('a turn makes the session work, its end makes it done; the clock gets it af
   const s = calls[0]!.body.sessions
   expect(Object.keys(calls[0]!.body)).toEqual(['sessions'])
   expect(s.v).toBe(1)
-  expect(s.list).toEqual([{ id: shortId(SID), state: 'work', since: Math.floor(T0 / 1000), nr: 1 }])
+  expect(s.list).toEqual([{ id: shortId(SID), name: 'GARDEN', state: 'work', since: Math.floor(T0 / 1000), nr: 1 }])
   expect(s.validUntil - s.sentAt).toBe(12 * 60)
   expect(s.seq).toBe(T0 + 10_000)
   await turnEnd($)
@@ -197,7 +198,7 @@ test('a long idle session stays on the list and its list is resent every 5 minut
   await clock.advance(30 * MIN)
   const lists = sessionsOf(calls)
   expect(lists.length - before >= 5).toBe(true)
-  expect(lists.at(-1).list).toEqual([{ id: shortId(SID), state: 'done', since: Math.floor(T0 / 1000), nr: 1 }])
+  expect(lists.at(-1).list).toEqual([{ id: shortId(SID), name: 'GARDEN', state: 'done', since: Math.floor(T0 / 1000), nr: 1 }])
 })
 
 test('at most one PATCH per 10 s over all sessions', { options: OPTIONS }, async ($, on) => {
@@ -230,14 +231,14 @@ test('a send that is due takes along what else changed', { options: OPTIONS }, a
   expect(calls.length).toBe(1)
 })
 
-test('project names only with the setting on', { options: OPTIONS }, async ($, on) => {
+test('no project names with the setting off', { options: NO_NAMES }, async ($, on) => {
   const { clock, calls } = await setup($, on)
   await turnStart($)
   await clock.advance(11_000)
   expect(calls[0]!.body.sessions.list[0].name).toBe(undefined)
 })
 
-test('with project names on, the name is short ASCII capitals', { options: NAMES }, async ($, on) => {
+test('project names are on by default, as short ASCII capitals', { options: OPTIONS }, async ($, on) => {
   const { clock, calls } = await setup($, on)
   await turnStart($)
   await clock.advance(11_000)

@@ -63,7 +63,7 @@ During the installation, enter these settings:
 | --- | --- | --- |
 | Clock address | none | The IP address or host name of your clock, for example `192.168.1.50` or `awtrix.local`. Nothing is sent until you enter one. |
 | App name on the clock | `ClaudeLimits` | The name from the **Apps** tab. |
-| Send project names | off | Also sends a short form of each session's project folder name, up to 7 capital letters such as `GARDEN`, so the clock can show it instead of a number. |
+| Send project names | on | Sends a short form of each session's project folder name, up to 7 capital letters such as `GARDEN`, so the clock can show it. Turned off, the clock shows a number for each session. |
 
 To change a setting later, pass the new value from a shell. Settings you leave out keep their values:
 
@@ -98,7 +98,7 @@ On the clock's **Apps** tab, press **⚙** in the row of Claude Limits:
 
 ## Privacy
 
-The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. It contains percentages, times and the state of each session (working, waiting or done). It contains nothing that identifies you or your account, and the session IDs stay on your computer. With **Send project names** turned on, it also contains the short project names.
+The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. It contains percentages, times and the state of each session (working, waiting or done). It contains nothing that identifies you or your account, and the session IDs stay on your computer. It also contains the short project names, unless you turn off **Send project names**.
 
 ## Update and remove
 
