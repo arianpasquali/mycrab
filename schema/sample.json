@@ -58,7 +58,7 @@
       }
     }
   },
-  "_comment_sessions": "Templates for the `sessions` value (v2): the state of each local Claude Code session. Times are offsets in seconds relative to 'now'; seq is sentAt in milliseconds. id is 6 characters of a hash of the session id, name (optional, only with the mod setting project_names) at most 7 ASCII capitals, digits, '-' or '_'. At most 5 entries, waiting before working before done. The names here are made up.",
+  "_comment_sessions": "Templates for the `sessions` value (v2): the state of each local Claude Code session. Times are offsets in seconds relative to 'now'; seq is sentAt in milliseconds. id is 6 characters of a hash of the session id, name (optional, only with the mod setting project_names) at most 7 ASCII capitals, digits, '-' or '_'. nr is the session's number on the clock (1 to 99, kept for the life of the session). At most 5 entries, waiting before working before done. The names here are made up.",
   "sessions_variants": {
     "work": {
       "sentAt": 0,
@@ -67,7 +67,8 @@
         {
           "id": "k3x9qa",
           "state": "work",
-          "since": -40
+          "since": -40,
+          "nr": 1
         }
       ]
     },
@@ -79,7 +80,8 @@
           "id": "k3x9qa",
           "name": "GARDEN",
           "state": "wait",
-          "since": -5
+          "since": -5,
+          "nr": 1
         }
       ]
     },
@@ -90,7 +92,8 @@
         {
           "id": "k3x9qa",
           "state": "done",
-          "since": -300
+          "since": -300,
+          "nr": 1
         }
       ]
     },
@@ -102,30 +105,35 @@
           "id": "p0w2lm",
           "name": "GARDEN",
           "state": "wait",
-          "since": -12
+          "since": -12,
+          "nr": 1
         },
         {
           "id": "k3x9qa",
           "name": "WEB",
           "state": "work",
-          "since": -60
+          "since": -60,
+          "nr": 2
         },
         {
           "id": "z81bcd",
           "name": "NOTES",
           "state": "work",
-          "since": -200
+          "since": -200,
+          "nr": 3
         },
         {
           "id": "a7c4ee",
           "state": "done",
-          "since": -30
+          "since": -30,
+          "nr": 4
         },
         {
           "id": "m2n8rt",
           "name": "API",
           "state": "done",
-          "since": -900
+          "since": -900,
+          "nr": 5
         }
       ]
     },
@@ -141,7 +149,8 @@
         {
           "id": "k3x9qa",
           "state": "wait",
-          "since": -820
+          "since": -820,
+          "nr": 1
         }
       ]
     }
@@ -242,6 +251,18 @@
           "id": "p0w2lm",
           "state": "wait",
           "since": -5
+        }
+      ]
+    },
+    "nr_zero": {
+      "sentAt": 0,
+      "validUntil": 720,
+      "list": [
+        {
+          "id": "k3x9qa",
+          "state": "work",
+          "since": -5,
+          "nr": 0
         }
       ]
     }

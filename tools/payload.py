@@ -121,9 +121,11 @@ def check_sessions(payload, absolute=True):
         problems.append(f"at most {MAX_SESSIONS} entries, got {len(entries)}")
     ranks = []
     for i, e in enumerate(entries):
-        if not isinstance(e, dict) or set(e) - {"id", "name", "state", "since"} or not {"id", "state", "since"} <= set(e):
-            problems.append(f"entry {i}: expected id, state, since and optional name")
+        if not isinstance(e, dict) or set(e) - {"id", "name", "state", "since", "nr"} or not {"id", "state", "since"} <= set(e):
+            problems.append(f"entry {i}: expected id, state, since and optional name and nr")
             continue
+        if "nr" in e and not (is_int(e["nr"]) and 1 <= e["nr"] <= 99):
+            problems.append(f"entry {i}: nr must be a whole number from 1 to 99")
         if not (isinstance(e["id"], str) and len(e["id"]) == 6 and e["id"].isascii() and e["id"].isalnum()):
             problems.append(f"entry {i}: id must be 6 ASCII letters or digits (never the raw session id)")
         if e["state"] not in STATES:

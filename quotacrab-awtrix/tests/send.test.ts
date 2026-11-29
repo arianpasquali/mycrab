@@ -6,7 +6,7 @@ import type { On, SessionRateLimit } from 'claude-code'
 const OPTIONS = { clock_address: '10.0.0.9', app_name: 'ClaudeLimits' }
 const T0 = Date.parse('2026-11-28T20:00:00Z')
 const MIN = 60_000
-const RESET = '2026-12-03T09:00:00.000Z'
+const RESET = '2027-01-15T12:00:00.000Z'
 const RESET_S = Math.floor(Date.parse(RESET) / 1000)
 const CONTEXT = { window: 1_000_000 } as never
 
@@ -52,7 +52,7 @@ async function measure($: any, rateLimits: SessionRateLimit[], changed: string[]
 
 test('a change is sent once after the debounce, in the format of schema/sample.json', { options: OPTIONS }, async ($, on) => {
   const { clock, calls } = await setup($, on)
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(29_000)
   expect(calls.length).toBe(0)
   await clock.advance(2_000)
@@ -62,17 +62,17 @@ test('a change is sent once after the debounce, in the format of schema/sample.j
   const limits = calls[0]!.body.limits
   expect(Object.keys(calls[0]!.body)).toEqual(['limits'])
   expect(limits.v).toBe(1)
-  expect(limits.windows).toEqual({ seven_day: { pct: 38, resetsAt: RESET_S } })
+  expect(limits.windows).toEqual({ seven_day: { pct: 31, resetsAt: RESET_S } })
   expect(limits.validUntil - limits.sentAt).toBe(25 * 60)
   expect(limits.measuredAt <= limits.sentAt).toBe(true)
 })
 
 test('a reading that only moved the context sends nothing new', { options: OPTIONS }, async ($, on) => {
   const { clock, calls } = await setup($, on)
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(31_000)
   expect(calls.length).toBe(1)
-  await measure($, week(38), ['context'])
+  await measure($, week(31), ['context'])
   await clock.advance(31_000)
   expect(calls.length).toBe(1)
 })
@@ -90,12 +90,12 @@ test('crossing a stage border is sent even when the rounded percent stays the sa
 test('empty rateLimits with a fresh measurement in the store: the heartbeat sends the stored one', {
   options: OPTIONS,
 }, async ($, on) => {
-  const stored = { 'measurement.v1': { measuredAt: Math.floor(T0 / 1000) - 60, windows: { seven_day: { pct: 41, resetsAt: RESET_S } } } }
+  const stored = { 'measurement.v1': { measuredAt: Math.floor(T0 / 1000) - 60, windows: { seven_day: { pct: 34, resetsAt: RESET_S } } } }
   const { clock, calls } = await setup($, on, { store: stored })
   await measure($, [], ['context'])
   await clock.advance(MIN + 1_000)
   expect(calls.length).toBe(1)
-  expect(calls[0]!.body.limits.windows.seven_day.pct).toBe(41)
+  expect(calls[0]!.body.limits.windows.seven_day.pct).toBe(34)
 })
 
 test('a window whose reset has passed is not sent; one missing before its reset is kept', { options: OPTIONS }, async ($, on) => {
@@ -104,24 +104,24 @@ test('a window whose reset has passed is not sent; one missing before its reset 
     context: CONTEXT,
     rateLimits: [
       { kind: 'five_hour', percentUsed: 88, resetsAt: new Date(T0 - MIN).toISOString() },
-      { kind: 'seven_day', percentUsed: 40, resetsAt: RESET },
+      { kind: 'seven_day', percentUsed: 33, resetsAt: RESET },
       { kind: 'spend_limit', percentUsed: 5 },
     ],
     changed: ['rateLimits'],
   })
   await clock.advance(31_000)
-  expect(calls[0]!.body.limits.windows).toEqual({ seven_day: { pct: 40, resetsAt: RESET_S } })
+  expect(calls[0]!.body.limits.windows).toEqual({ seven_day: { pct: 33, resetsAt: RESET_S } })
   // five_hour with a reset ahead, then missing for a moment: still sent
   await $.session.measure({
     context: CONTEXT,
     rateLimits: [
       { kind: 'five_hour', percentUsed: 12, resetsAt: new Date(T0 + 4 * 60 * MIN).toISOString() },
-      { kind: 'seven_day', percentUsed: 41, resetsAt: RESET },
+      { kind: 'seven_day', percentUsed: 34, resetsAt: RESET },
     ],
     changed: ['rateLimits'],
   })
   await clock.advance(31_000)
-  await measure($, week(42))
+  await measure($, week(35))
   await clock.advance(31_000)
   expect(Object.keys(calls[2]!.body.limits.windows).sort()).toEqual(['five_hour', 'seven_day'])
 })
@@ -139,21 +139,21 @@ test('an older measurement than the one last sent is never sent', { options: OPT
 
 test('heartbeat: sent 10 minutes after the last send, not before', { options: OPTIONS }, async ($, on) => {
   const { clock, calls } = await setup($, on)
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(31_000)
   expect(calls.length).toBe(1)
   await clock.advance(8 * MIN)
   expect(calls.length).toBe(1)
   await clock.advance(3 * MIN)
   expect(calls.length).toBe(2)
-  expect(calls[1]!.body.limits.windows.seven_day.pct).toBe(38)
+  expect(calls[1]!.body.limits.windows.seven_day.pct).toBe(31)
 })
 
 test('heartbeat skips when another session sent less than 10 minutes ago', { options: OPTIONS }, async ($, on) => {
   const nowS = Math.floor(T0 / 1000)
   const stored = {
-    'measurement.v1': { measuredAt: nowS, windows: { seven_day: { pct: 38, resetsAt: RESET_S } } },
-    'sent.v1': { at: T0 - 5 * MIN, fingerprint: `seven_day:38:${Math.floor(RESET_S / 60)}:2`, measuredAt: nowS },
+    'measurement.v1': { measuredAt: nowS, windows: { seven_day: { pct: 31, resetsAt: RESET_S } } },
+    'sent.v1': { at: T0 - 5 * MIN, fingerprint: `seven_day:31:${Math.floor(RESET_S / 60)}:2`, measuredAt: nowS },
   }
   const { clock, calls } = await setup($, on, { store: stored })
   await clock.advance(4 * MIN)
@@ -171,7 +171,7 @@ for (const status of [401, 404, 415, 503]) {
     })
     const session = mock.session(on)
     const { clock, calls } = await setup($, on, { status })
-    await measure($, week(38))
+    await measure($, week(31))
     await clock.advance(31_000)
     await clock.advance(5_000)
     expect(calls.length >= 1).toBe(true)
@@ -185,7 +185,7 @@ for (const status of [401, 404, 415, 503]) {
 test('a timeout stays out of the chat and is retried after 30 s', { options: OPTIONS }, async ($, on) => {
   const session = mock.session(on)
   const { clock, calls } = await setup($, on, { hang: true })
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(31_000)
   expect(calls.length).toBe(1)
   await clock.advance(10_000 + 31_000)
@@ -195,38 +195,38 @@ test('a timeout stays out of the chat and is retried after 30 s', { options: OPT
 
 test('after a failed send an unchanged reading sends again', { options: OPTIONS }, async ($, on) => {
   const { clock, calls, setStatus } = await setup($, on, { status: 500 })
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(31_000)
   expect(calls.length).toBe(1)
   setStatus(200)
-  await measure($, week(38), ['context'])
+  await measure($, week(31), ['context'])
   await clock.advance(31_000)
   expect(calls.length).toBe(2)
 })
 
 test('without a clock address nothing is sent', { options: { app_name: 'ClaudeLimits' } }, async ($, on) => {
   const { clock, calls } = await setup($, on)
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(15 * MIN)
   expect(calls.length).toBe(0)
 })
 
 test('a hosted session sends nothing', { options: OPTIONS }, async ($, on) => {
   const { clock, calls } = await setup($, on, { hosted: true })
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(15 * MIN)
   expect(calls.length).toBe(0)
 })
 
 test('options from the settings are used', { options: { clock_address: 'awtrix.local', app_name: 'Claude-Limits' } }, async ($, on) => {
   const { clock, calls } = await setup($, on)
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(31_000)
   expect(calls[0]!.url).toBe('http://awtrix.local/api/v1/apps/Claude-Limits/data')
 })
 
 test('the status command reports address, last send and the reported windows', { options: OPTIONS }, async ($, on) => {
-  const { clock } = await setup($, on, { usage: week(38) })
+  const { clock } = await setup($, on, { usage: week(31) })
   await clock.advance(31_000)
   const result = await $.command.run({ command: 'clock-limits-status', args: '' } as never)
   expect(String(result.text)).toContain('Clock: 10.0.0.9, app ClaudeLimits')
@@ -237,17 +237,17 @@ test('the status command reports address, last send and the reported windows', {
 test('a session with an older, lower value never moves the clock back within the same window', { options: OPTIONS }, async ($, on) => {
   const nowS = Math.floor(T0 / 1000)
   const stored = {
-    'measurement.v1': { measuredAt: nowS - 120, windows: { seven_day: { pct: 39, resetsAt: RESET_S } } },
-    'sent.v1': { at: T0 - 2 * MIN, fingerprint: `seven_day:39:${Math.floor(RESET_S / 60)}:2`, measuredAt: nowS - 120 },
+    'measurement.v1': { measuredAt: nowS - 120, windows: { seven_day: { pct: 32, resetsAt: RESET_S } } },
+    'sent.v1': { at: T0 - 2 * MIN, fingerprint: `seven_day:32:${Math.floor(RESET_S / 60)}:2`, measuredAt: nowS - 120 },
   }
-  // A session that was idle reloads and still knows 38 % from its last response.
-  const { clock, calls } = await setup($, on, { store: stored, usage: week(38) })
+  // A session that was idle reloads and still knows 31 % from its last response.
+  const { clock, calls } = await setup($, on, { store: stored, usage: week(31) })
   await clock.advance(31_000)
-  await measure($, week(38))
+  await measure($, week(31))
   await clock.advance(31_000)
   expect(calls.length).toBe(0)
   // After the reset a lower value is right again.
-  await measure($, week(2, '2026-12-10T09:00:00.000Z'))
+  await measure($, week(2, '2027-01-22T12:00:00.000Z'))
   await clock.advance(31_000)
   expect(calls.length).toBe(1)
   expect(calls[0]!.body.limits.windows.seven_day.pct).toBe(2)
@@ -256,12 +256,12 @@ test('a session with an older, lower value never moves the clock back within the
 test('a session that knows a higher value than the store sends it without a change event', { options: OPTIONS }, async ($, on) => {
   const nowS = Math.floor(T0 / 1000)
   const stored = {
-    'measurement.v1': { measuredAt: nowS - 120, windows: { seven_day: { pct: 38, resetsAt: RESET_S } } },
-    'sent.v1': { at: T0 - 2 * MIN, fingerprint: `seven_day:38:${Math.floor(RESET_S / 60)}:2`, measuredAt: nowS - 120 },
+    'measurement.v1': { measuredAt: nowS - 120, windows: { seven_day: { pct: 31, resetsAt: RESET_S } } },
+    'sent.v1': { at: T0 - 2 * MIN, fingerprint: `seven_day:31:${Math.floor(RESET_S / 60)}:2`, measuredAt: nowS - 120 },
   }
   const { clock, calls } = await setup($, on, { store: stored })
-  await measure($, week(39), ['context'])
+  await measure($, week(32), ['context'])
   await clock.advance(31_000)
   expect(calls.length).toBe(1)
-  expect(calls[0]!.body.limits.windows.seven_day.pct).toBe(39)
+  expect(calls[0]!.body.limits.windows.seven_day.pct).toBe(32)
 })

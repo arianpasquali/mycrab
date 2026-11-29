@@ -3,7 +3,7 @@
 // `sessions` part of the PATCH (schema/sample.json, section sessions_variants).
 import { expect, mock, test } from 'claude-code/testing'
 import type { On, SessionRateLimit } from 'claude-code'
-import { projectName, sessionList, shortId } from '../hooks/register'
+import { freeNumber, projectName, sessionList, shortId } from '../hooks/register'
 
 const OPTIONS = { clock_address: '10.0.0.9', app_name: 'ClaudeLimits' }
 const NAMES = { ...OPTIONS, project_names: true }
@@ -12,7 +12,7 @@ const MIN = 60_000
 const SID = '7c1e9a52-4f0b-4d3a-9b8e-2f6d1c0a5e77'
 const KEY = `sess.${SID}`
 const CONTEXT = { window: 1_000_000 } as never
-const RESET = '2026-12-03T09:00:00.000Z'
+const RESET = '2027-01-15T12:00:00.000Z'
 
 type Call = { url: string; body: any }
 type Setup = { store?: Record<string, unknown>; id?: () => string; root?: string; hosted?: boolean }
@@ -40,13 +40,17 @@ async function setup($: any, on: On, { store, id = () => SID, root = '/Users/x/D
   on('session.end', () => ({ sessionId: SID }) as never)
   on('turn.start', () => ({ turnId: 't1' }) as never)
   on('turn.complete', () => ({ text: '' }) as never)
-  on('tool.check', () => ({ decision: 'allow' }) as never)
-  for (const name of ['PermissionRequest', 'PermissionDenied', 'PostToolUse', 'Notification'] as const)
+  on('turn.step', async function* (_, e: any) {
+    return { turnId: e.turnId, index: e.index, answer: "", toolUses: [] } as never
+  })
+  for (const name of ['PermissionRequest', 'PermissionDenied', 'PostToolUse', 'PostToolUseFailure', 'Notification'] as const)
     on(`classic.${name}` as 'classic.Notification', () => ({}) as never)
   await $.session.start({ cwd: '/', surface: 'desktop' })
   await clock.settle()
   const read = async (key: string) => data.get(key)
-  return { clock, calls, store: read }
+  // a write of another process that dropped a key
+  const drop = (key: string) => data.delete(key)
+  return { clock, calls, store: read, drop }
 }
 
 const turnStart = ($: any, agentId?: string) =>
@@ -56,6 +60,14 @@ const turnEnd = ($: any, reason = 'answer', agentId?: string) =>
     answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: 't1', reason, category: null, explanation: null,
     ...(agentId === undefined ? {} : { agentId }),
   })
+const step = async ($: any, agentId?: string) => {
+  const it = $.turn.step({ turnId: 't1', index: 1, model: 'test-model', ...(agentId === undefined ? {} : { agentId }) } as never)
+  if (it !== null && typeof it === 'object' && Symbol.asyncIterator in it) for await (const _ of it) void _
+  else await it
+}
+const ask = ($: any, tool: string, input: unknown) => $.classic.PermissionRequest({ tool_name: tool, tool_input: input })
+const ran = ($: any, tool: string, input: unknown, id = 'u1') =>
+  $.classic.PostToolUse({ tool_name: tool, tool_input: input, tool_response: {}, tool_use_id: id })
 const sessionsOf = (calls: Call[]) => calls.filter(c => c.body.sessions !== undefined).map(c => c.body.sessions)
 
 test('a turn makes the session work, its end makes it done; the clock gets it after 10 s', { options: OPTIONS }, async ($, on) => {
@@ -69,7 +81,7 @@ test('a turn makes the session work, its end makes it done; the clock gets it af
   const s = calls[0]!.body.sessions
   expect(Object.keys(calls[0]!.body)).toEqual(['sessions'])
   expect(s.v).toBe(1)
-  expect(s.list).toEqual([{ id: shortId(SID), state: 'work', since: Math.floor(T0 / 1000) }])
+  expect(s.list).toEqual([{ id: shortId(SID), state: 'work', since: Math.floor(T0 / 1000), nr: 1 }])
   expect(s.validUntil - s.sentAt).toBe(12 * 60)
   expect(s.seq).toBe(T0 + 10_000)
   await turnEnd($)
@@ -118,11 +130,35 @@ test('a question to the person (AskUserQuestion) waits too; a denial ends the wa
   expect(((await store(KEY)) as any).state).toBe('work')
 })
 
-test('the next permission check after a wait means it works again', { options: OPTIONS }, async ($, on) => {
+test('the next request of the main loop ends a wait (a dialog the person denied)', { options: OPTIONS }, async ($, on) => {
   const { store } = await setup($, on)
   await turnStart($)
-  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'rm x' } })
-  await $.tool.check({ tool: 'Read', input: { file_path: '/a' } })
+  await ask($, 'Bash', { command: 'rm x' })
+  await step($, 'agent-1')
+  expect(((await store(KEY)) as any).state).toBe('wait')
+  await step($)
+  expect(((await store(KEY)) as any).state).toBe('work')
+})
+
+test('two open dialogs: the session waits until both are answered', { options: OPTIONS }, async ($, on) => {
+  const { store } = await setup($, on)
+  await turnStart($)
+  await ask($, 'Bash', { command: 'make a' })
+  await ask($, 'Bash', { command: 'make b' })
+  await ran($, 'Bash', { command: 'make a' })
+  expect(((await store(KEY)) as any).state).toBe('wait')
+  await ran($, 'Bash', { command: 'make b' }, 'u2')
+  expect(((await store(KEY)) as any).state).toBe('work')
+})
+
+test('another tool that runs while a dialog is open does not end the wait', { options: OPTIONS }, async ($, on) => {
+  const { store } = await setup($, on)
+  await turnStart($)
+  await ask($, 'Bash', { command: 'deploy' })
+  await ran($, 'Read', { file_path: '/a' })
+  await $.classic.PostToolUseFailure({ tool_name: 'Grep', tool_input: { pattern: 'x' }, tool_use_id: 'u3', error: 'no' })
+  expect(((await store(KEY)) as any).state).toBe('wait')
+  await $.classic.PostToolUseFailure({ tool_name: 'Bash', tool_input: { command: 'deploy' }, tool_use_id: 'u4', error: 'failed' })
   expect(((await store(KEY)) as any).state).toBe('work')
 })
 
@@ -161,7 +197,7 @@ test('a long idle session stays on the list and its list is resent every 5 minut
   await clock.advance(30 * MIN)
   const lists = sessionsOf(calls)
   expect(lists.length - before >= 5).toBe(true)
-  expect(lists.at(-1).list).toEqual([{ id: shortId(SID), state: 'done', since: Math.floor(T0 / 1000) }])
+  expect(lists.at(-1).list).toEqual([{ id: shortId(SID), state: 'done', since: Math.floor(T0 / 1000), nr: 1 }])
 })
 
 test('at most one PATCH per 10 s over all sessions', { options: OPTIONS }, async ($, on) => {
@@ -215,7 +251,7 @@ test('session end removes the entry and tells the clock at once', { options: OPT
   expect(calls.length).toBe(1)
   await clock.advance(2_000)
   await $.session.end({ reason: 'clear', sessionId: SID } as never)
-  expect(await store(KEY)).toBe(undefined)
+  expect(((await store(KEY)) as any).ended).toBe(true)
   expect(calls.length).toBe(2)
   expect(calls[1]!.body.sessions.list).toEqual([])
 })
@@ -226,7 +262,7 @@ test('/clear gives a new id: the old entry goes, the new one comes with the next
   await turnStart($)
   id = 'new-session-id'
   await clock.advance(MIN + 1_000)
-  expect(await store(KEY)).toBe(undefined)
+  expect(((await store(KEY)) as any).ended).toBe(true)
   await turnStart($)
   expect(((await store('sess.new-session-id')) as any).state).toBe('work')
 })
@@ -252,4 +288,45 @@ test('the list: at most 5, waiting before working before done, newest first', ()
   const e = (id: string, state: 'work' | 'wait' | 'done', since: number) => ({ id, state, since, seen: T0 })
   const list = sessionList([e('a', 'done', 9), e('b', 'work', 1), e('c', 'wait', 2), e('d', 'work', 5), e('f', 'done', 3), e('g', 'wait', 1)], T0)
   expect(list.map(x => x.id)).toEqual(['c', 'g', 'd', 'b', 'a'])
+})
+
+test('a key another process dropped: the other session stays on the list, an ended one goes', { options: OPTIONS }, async ($, on) => {
+  const other = { id: 'abc123', state: 'work', since: Math.floor(T0 / 1000) - 30, seen: T0 - 10_000, nr: 2 }
+  const { clock, calls, drop } = await setup($, on, { store: { 'sess.other-session': other } })
+  await turnStart($)
+  await clock.advance(11_000)
+  expect(sessionsOf(calls).at(-1).list.length).toBe(2)
+  drop('sess.other-session')
+  await turnEnd($)
+  await clock.advance(11_000)
+  expect(sessionsOf(calls).at(-1).list.map((e: any) => e.id).sort()).toEqual(['abc123', shortId(SID)].sort())
+  await clock.advance(3 * MIN)
+  expect(sessionsOf(calls).at(-1).list.map((e: any) => e.id)).toEqual([shortId(SID)])
+})
+
+test('the own key, dropped by another process, is written again within a minute', { options: OPTIONS }, async ($, on) => {
+  const { clock, store, drop } = await setup($, on)
+  await turnStart($)
+  drop(KEY)
+  await clock.advance(MIN + 1_000)
+  expect(((await store(KEY)) as any).state).toBe('work')
+  expect(((await store(KEY)) as any).nr).toBe(1)
+})
+
+test('session numbers: the lowest free one, kept when the state changes', { options: OPTIONS }, async ($, on) => {
+  const other = { id: 'abc123', state: 'done', since: Math.floor(T0 / 1000) - 30, seen: T0 - 10_000, nr: 1 }
+  const { store } = await setup($, on, { store: { 'sess.other-session': other } })
+  await turnStart($)
+  expect(((await store(KEY)) as any).nr).toBe(2)
+  await turnEnd($)
+  await turnStart($)
+  expect(((await store(KEY)) as any).nr).toBe(2)
+})
+
+test('freeNumber skips the numbers of alive sessions only', () => {
+  const e = (id: string, nr: number, seen = T0, ended = false) => ({ id, nr, seen, ended, state: 'work' as const, since: 0 })
+  expect(freeNumber([e('a', 1), e('b', 2)], T0, 'me')).toBe(3)
+  expect(freeNumber([e('a', 1), e('b', 2, T0 - 4 * MIN)], T0, 'me')).toBe(2)
+  expect(freeNumber([e('a', 1, T0, true)], T0, 'me')).toBe(1)
+  expect(freeNumber([e('me', 1)], T0, 'me')).toBe(1)
 })

@@ -17,8 +17,11 @@ type Measurement = { measuredAt: number; windows: Windows }
 type Sent = { at: number; fingerprint: string; measuredAt: number }
 type Payload = { v: 1; measuredAt: number; sentAt: number; validUntil: number; windows: Windows }
 export type State = 'work' | 'wait' | 'done'
-type SessionEntry = { id: string; name?: string; state: State; since: number; seen: number }
-type SessionItem = { id: string; name?: string; state: State; since: number }
+// `ended` marks a session that ended (a tombstone): its key stays a day, so a reader that
+// misses the key for a moment cannot mistake the end for a lost write. `nr` is the session's
+// number on the clock, the lowest free one when it first got a state; it never changes.
+type SessionEntry = { id: string; name?: string; state: State; since: number; seen: number; nr?: number; ended?: boolean }
+type SessionItem = { id: string; name?: string; state: State; since: number; nr?: number }
 type SessionsPayload = { v: 1; seq: number; sentAt: number; validUntil: number; list: SessionItem[] }
 type SentSessions = { at: number; fingerprint: string }
 
@@ -127,18 +130,49 @@ export function projectName(root: string): string | undefined {
   return name === '' ? undefined : name
 }
 
+const alive = (e: SessionEntry, nowMs: number) => e.ended !== true && nowMs - e.seen <= SEEN_TTL_MS
+
 // The entries the clock shows: alive ones, waiting first, then working, then done, newest first.
 export function sessionList(entries: readonly SessionEntry[], nowMs: number): SessionItem[] {
   return entries
-    .filter(e => nowMs - e.seen <= SEEN_TTL_MS)
+    .filter(e => alive(e, nowMs))
     .sort((a, b) => RANK[a.state] - RANK[b.state] || b.since - a.since)
     .slice(0, MAX_SESSIONS)
-    .map(e => (e.name === undefined ? { id: e.id, state: e.state, since: e.since } : { id: e.id, name: e.name, state: e.state, since: e.since }))
+    .map(e => {
+      const item: SessionItem = { id: e.id, state: e.state, since: e.since }
+      if (e.name !== undefined) item.name = e.name
+      if (e.nr !== undefined) item.nr = e.nr
+      return item
+    })
 }
 
-// What the clock would show differently: entries, their state and name (not the times).
+// What the clock would show differently: entries, their state, name and number (not the times).
 export function sessionsFingerprint(list: readonly SessionItem[]): string {
-  return list.map(e => `${e.id}:${e.state}:${e.name ?? ''}`).join('|')
+  return list.map(e => `${e.id}:${e.state}:${e.name ?? ''}:${e.nr ?? ''}`).join('|')
+}
+
+// The lowest number no other alive session uses.
+export function freeNumber(entries: readonly SessionEntry[], nowMs: number, ownId: string): number {
+  const used = new Set(entries.filter(e => alive(e, nowMs) && e.id !== ownId && e.nr !== undefined).map(e => e.nr))
+  let nr = 1
+  while (used.has(nr)) nr += 1
+  return nr
+}
+
+// A permission dialog is matched to the end of its tool call by tool name and input
+// (PermissionRequest carries no tool_use_id).
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`
+  if (value !== null && typeof value === 'object')
+    return `{${Object.keys(value as Record<string, unknown>)
+      .sort()
+      .map(k => `${JSON.stringify(k)}:${stable((value as Record<string, unknown>)[k])}`)
+      .join(',')}}`
+  return JSON.stringify(value) ?? 'null'
+}
+
+export function pendingKey(tool: unknown, input: unknown): string {
+  return `${String(tool)}\u0000${stable(input)}`
 }
 
 // The state of one loaded copy of the module. A hot reload creates a new one and bumps
@@ -158,7 +192,11 @@ type Ctx = {
   names: boolean
   stateDebounced: boolean
   throttled: boolean
-  state?: { key: string; state: State }
+  state?: { key: string; state: State; since: number; nr: number; name?: string }
+  // permission dialogs and questions still open, by pendingKey
+  pending: Map<string, number>
+  // the session entries this copy last read, to bridge a key another process's write lost
+  cache: Map<string, SessionEntry>
 }
 
 // Quiet retries after a failed send: 30 s, then 2 min, then the normal pace (next change,
@@ -205,10 +243,13 @@ async function fetchWithTimeout($: EngineInterface, url: string, body: string, t
   }
 }
 
-// All session entries in the store; entries of sessions gone for a day are removed
-// (and the keys of the measurement probe of plan step V2-1).
-async function readSessions($: EngineInterface, nowMs: number): Promise<SessionEntry[]> {
+// All session entries in the store, tombstones included. Entries gone for a day are removed
+// (and the keys of the measurement probe of plan step V2-1). The store has no
+// compare-and-swap, so a write of another process can drop a key for a moment: an entry
+// this copy saw alive less than 3 minutes ago and that has no tombstone is kept from the cache.
+async function readSessions($: EngineInterface, nowMs: number, ctx?: Ctx): Promise<SessionEntry[]> {
   const out: SessionEntry[] = []
+  const found = new Set<string>()
   for (const key of await $.store.keys()) {
     if (key.startsWith('probe.')) {
       await $.store.delete(key)
@@ -217,8 +258,20 @@ async function readSessions($: EngineInterface, nowMs: number): Promise<SessionE
     if (!key.startsWith(SESSION_PREFIX)) continue
     const entry = (await $.store.get(key)) as SessionEntry | undefined
     if (entry === undefined || typeof entry.seen !== 'number') continue
-    if (nowMs - entry.seen > STALE_MS) await $.store.delete(key)
-    else out.push(entry)
+    if (nowMs - entry.seen > STALE_MS) {
+      await $.store.delete(key)
+      continue
+    }
+    found.add(key)
+    out.push(entry)
+    ctx?.cache.set(key, entry)
+  }
+  if (ctx !== undefined) {
+    for (const [key, entry] of ctx.cache) {
+      if (found.has(key)) continue
+      if (alive(entry, nowMs) && key !== ctx.state?.key) out.push(entry)
+      else ctx.cache.delete(key)
+    }
   }
   return out
 }
@@ -261,7 +314,7 @@ async function send($: EngineInterface, ctx: Ctx, opts: SendOptions = {}): Promi
       }
     }
 
-    const list = sessionList(await readSessions($, nowMs), nowMs)
+    const list = sessionList(await readSessions($, nowMs, ctx), nowMs)
     const sfp = sessionsFingerprint(list)
     const sSent = (await $.store.get(SESSIONS_SENT_KEY)) as SentSessions | undefined
     const sessionsDue =
@@ -353,6 +406,14 @@ function scheduleStateSend($: EngineInterface, ctx: Ctx): void {
   })
 }
 
+const tombstone = (entry: { id: string; since: number }, nowMs: number): SessionEntry => ({
+  id: entry.id,
+  state: 'done',
+  since: entry.since,
+  seen: nowMs,
+  ended: true,
+})
+
 // This session's state under its own key (no other session writes it). The session id is
 // read anew each time, because /clear starts a new one.
 async function setState($: EngineInterface, ctx: Ctx, state: State): Promise<void> {
@@ -361,34 +422,48 @@ async function setState($: EngineInterface, ctx: Ctx, state: State): Promise<voi
     const sessionId = await $.session.id()
     const key = SESSION_PREFIX + sessionId
     if (ctx.state?.key === key && ctx.state.state === state) return
-    if (ctx.state !== undefined && ctx.state.key !== key) await $.store.delete(ctx.state.key)
     const nowMs = await $.clock.now()
-    const entry: SessionEntry = { id: shortId(sessionId), state, since: seconds(nowMs), seen: nowMs }
+    const id = shortId(sessionId)
+    if (ctx.state !== undefined && ctx.state.key !== key) {
+      await $.store.set(ctx.state.key, tombstone({ id: shortId(ctx.state.key.slice(SESSION_PREFIX.length)), since: ctx.state.since }, nowMs))
+      ctx.state = undefined
+    }
+    // after a reload the module has no state yet, but the session keeps the number it had
+    const existing = ctx.state === undefined ? ((await $.store.get(key)) as SessionEntry | undefined) : undefined
+    const kept = existing !== undefined && existing.ended !== true ? existing.nr : undefined
+    const nr = ctx.state?.nr ?? kept ?? freeNumber(await readSessions($, nowMs, ctx), nowMs, id)
+    const entry: SessionEntry = { id, state, since: seconds(nowMs), seen: nowMs, nr }
     if (ctx.names) {
       const name = projectName(await $.session.root())
       if (name !== undefined) entry.name = name
     }
     await $.store.set(key, entry)
-    ctx.state = { key, state }
+    ctx.state = { key, state, since: entry.since, nr, name: entry.name }
     scheduleStateSend($, ctx)
   } catch {
     // The next event tries again.
   }
 }
 
-// Every minute: this session is still alive.
+// Every minute: this session is still alive. A key that another process's write dropped
+// is written again.
 async function refreshSeen($: EngineInterface, ctx: Ctx): Promise<void> {
   if (ctx.state === undefined) return
-  const key = SESSION_PREFIX + (await $.session.id())
+  const sessionId = await $.session.id()
+  const key = SESSION_PREFIX + sessionId
+  const nowMs = await $.clock.now()
   if (key !== ctx.state.key) {
-    // /clear: the old entry goes, the new session gets one with its first turn.
-    await $.store.delete(ctx.state.key)
+    // /clear: the old entry ends, the new session gets one with its first turn.
+    await $.store.set(ctx.state.key, tombstone({ id: shortId(ctx.state.key.slice(SESSION_PREFIX.length)), since: ctx.state.since }, nowMs))
     ctx.state = undefined
+    ctx.pending.clear()
     scheduleStateSend($, ctx)
     return
   }
   const entry = (await $.store.get(key)) as SessionEntry | undefined
-  if (entry !== undefined) await $.store.set(key, { ...entry, seen: await $.clock.now() })
+  const fresh: SessionEntry = entry ?? { id: shortId(sessionId), state: ctx.state.state, since: ctx.state.since, seen: nowMs, nr: ctx.state.nr }
+  if (entry === undefined && ctx.state.name !== undefined) fresh.name = ctx.state.name
+  await $.store.set(key, { ...fresh, seen: nowMs })
 }
 
 async function heartbeat($: EngineInterface, ctx: Ctx): Promise<void> {
@@ -401,7 +476,7 @@ async function heartbeat($: EngineInterface, ctx: Ctx): Promise<void> {
     const sent = (await $.store.get(SENT_KEY)) as Sent | undefined
     const limitsDue = now - Math.max(sent?.at ?? 0, ctx.lastAttempt) >= HEARTBEAT_MS
     // sessions: every 5 minutes while the list is not empty, and when it changed (an entry expired).
-    const list = sessionList(await readSessions($, now), now)
+    const list = sessionList(await readSessions($, now, ctx), now)
     const sSent = (await $.store.get(SESSIONS_SENT_KEY)) as SentSessions | undefined
     const sessionsDue =
       sSent !== undefined && (sSent.fingerprint !== sessionsFingerprint(list) || (list.length > 0 && now - sSent.at >= SESSIONS_HEARTBEAT_MS))
@@ -411,16 +486,39 @@ async function heartbeat($: EngineInterface, ctx: Ctx): Promise<void> {
   }
 }
 
-// Session end: the own entry goes at once, and one quick attempt tells the clock.
+// Session end: the own entry ends at once, and one quick attempt tells the clock.
 async function endSession($: EngineInterface, ctx: Ctx): Promise<void> {
   try {
     if (ctx.state === undefined) return
-    await $.store.delete(ctx.state.key)
+    await $.store.set(ctx.state.key, tombstone({ id: shortId(ctx.state.key.slice(SESSION_PREFIX.length)), since: ctx.state.since }, await $.clock.now()))
+    ctx.cache.delete(ctx.state.key)
     ctx.state = undefined
+    ctx.pending.clear()
     if (!ctx.inFlight) await send($, ctx, { immediate: true, timeoutMs: END_TIMEOUT_MS })
   } catch {
     // The entry would expire after 3 minutes anyway.
   }
+}
+
+// A dialog was answered (the tool ran, failed or was denied): "waits" ends once no other
+// dialog of this session is open.
+async function answered($: EngineInterface, ctx: Ctx, tool: unknown, input: unknown): Promise<void> {
+  const key = pendingKey(tool, input)
+  if (ctx.pending.has(key)) ctx.pending.delete(key)
+  else {
+    // the input may come back normalized: take the oldest open dialog of the same tool
+    const prefix = `${String(tool)}\u0000`
+    const same = [...ctx.pending.keys()].find(k => k.startsWith(prefix))
+    if (same === undefined) return
+    ctx.pending.delete(same)
+  }
+  if (ctx.pending.size === 0 && ctx.state?.state === 'wait') await setState($, ctx, 'work')
+}
+
+// The main loop sends its next request: every tool result is back, no dialog is open.
+async function movedOn($: EngineInterface, ctx: Ctx): Promise<void> {
+  ctx.pending.clear()
+  if (ctx.state?.state === 'wait') await setState($, ctx, 'work')
 }
 
 async function recordMeasurement($: EngineInterface, ctx: Ctx, rateLimits: readonly SessionRateLimit[]): Promise<void> {
@@ -496,7 +594,7 @@ async function statusText($: EngineInterface, ctx: Ctx): Promise<string> {
     lines.push(`Last error: ${err === undefined ? 'none' : `${err.status} at ${iso(err.at)}${err.message ? `, ${err.message}` : ''}`}`)
     lines.push(`Stored measurement: ${m === undefined ? 'none' : `${JSON.stringify(m.windows)}, measured ${iso(m.measuredAt * 1000)}`}`)
     const now = await $.clock.now()
-    lines.push(`Sessions the clock gets: ${JSON.stringify(sessionList(await readSessions($, now), now))}`)
+    lines.push(`Sessions the clock gets: ${JSON.stringify(sessionList(await readSessions($, now, ctx), now))}`)
   } catch {
     lines.push('Store not readable.')
   }
@@ -524,6 +622,8 @@ export const register: Register = (on, options) => {
     names: options.project_names === true || options.project_names === 'true',
     stateDebounced: false,
     throttled: false,
+    pending: new Map(),
+    cache: new Map(),
   }
   const main = (e: unknown) => (e as { agentId?: string }).agentId === undefined
 
@@ -552,30 +652,38 @@ export const register: Register = (on, options) => {
 
   // Session states, measured in plan step V2-1 (logs/2026-11-28_v2-1_ereignis-messung.jsonl):
   // works from the main loop's turn start until its end; waits while a permission dialog or
-  // a question is put to the person (PermissionRequest, also for AskUserQuestion); works
-  // again once that tool ran or was denied, or with the next permission check; done at the
-  // end of the main loop's turn. Subagent turns change nothing. No hook on tool.call or
-  // tool.run: such a hook turns off running tools in the background.
+  // a question is put to the person (PermissionRequest, also for AskUserQuestion and for a
+  // subagent's dialog); each dialog ends when its tool ran, failed or was denied, and all of
+  // them when the main loop sends its next request; done at the end of the main loop's turn.
+  // No hook on tool.call or tool.run: such a hook turns off running tools in the background.
+  // So an approved tool still shows "waits" until it has run.
   on('turn.start', async ($, e, next) => {
     if (main(e)) await setState($, ctx, 'work')
     return next(e)
   })
+  on('turn.step', async function* ($, e, next) {
+    if (main(e) && (ctx.pending.size > 0 || ctx.state?.state === 'wait')) await movedOn($, ctx)
+    return yield* next(e)
+  })
   // These hooks only watch: whatever fails, the verdict beneath stands unchanged.
-  on('tool.check', async ($, e, next) => {
-    const verdict = await next(e)
-    if (ctx.state?.state === 'wait') await setState($, ctx, 'work')
-    return verdict
+  on('classic.PermissionRequest', async ($, e, next) => {
+    ctx.pending.set(pendingKey(e.tool_name, e.tool_input), await $.clock.now())
+    await setState($, ctx, 'wait')
+    return next(e)
   }).catch(($, e, next) => next(e))
-  on('classic.PermissionRequest', async ($, e, next) => (await setState($, ctx, 'wait'), next(e))).catch(($, e, next) => next(e))
-  on('classic.PermissionDenied', async ($, e, next) => (ctx.state?.state === 'wait' && (await setState($, ctx, 'work')), next(e))).catch(
-    ($, e, next) => next(e),
+  on('classic.PermissionDenied', async ($, e, next) => (await answered($, ctx, e.tool_name, e.tool_input), next(e))).catch(($, e, next) =>
+    next(e),
   )
-  on('classic.PostToolUse', async ($, e, next) => (ctx.state?.state === 'wait' && (await setState($, ctx, 'work')), next(e))).catch(
-    ($, e, next) => next(e),
+  on('classic.PostToolUse', async ($, e, next) => (await answered($, ctx, e.tool_name, e.tool_input), next(e))).catch(($, e, next) => next(e))
+  on('classic.PostToolUseFailure', async ($, e, next) => (await answered($, ctx, e.tool_name, e.tool_input), next(e))).catch(($, e, next) =>
+    next(e),
   )
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (main(e)) await setState($, ctx, 'done')
+    if (main(e)) {
+      ctx.pending.clear()
+      await setState($, ctx, 'done')
+    }
     return result
   })
   on('session.end', async ($, e, next) => (await endSession($, ctx), next(e)))

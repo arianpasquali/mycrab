@@ -1,6 +1,6 @@
 {
   "name": "quotacrab-awtrix",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Sends your Claude plan usage and the state of your local Claude Code sessions to the Claude Limits app on an AWTRIX NG clock. Unofficial fan project, not affiliated with or endorsed by Anthropic.",
   "author": {
     "name": "marcomarkl",

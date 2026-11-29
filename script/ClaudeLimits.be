@@ -534,9 +534,12 @@ class ClaudeLimits
     end
   end
 
+  # The project name, else the session's fixed number from the mod (its place in the list
+  # only for data from a mod that sends no number).
   def name_of(ss, i)
     var n = ss[i].find("name")
-    return n == nil ? str(i + 1) : n
+    if n != nil return n end
+    return str(ss[i].find("nr", i + 1))
   end
 
   # One session: Clawd shows its state, the symbol and its name (or number) on the right.
@@ -579,7 +582,11 @@ class ClaudeLimits
       var now = self.now_s()
       var top = self.highest(self.windows_of(last, now < 0 ? 0 : now), false)
       if top != nil value = str(int(top[1] + 0.5)) + "%" end
-      when = self.local_hm(last.find("measuredAt", 0))
+      # the last contact, not the last change: a heartbeat sends the same value with a new sentAt
+      var seen = last.find("sentAt", last.find("measuredAt", 0))
+      var lim = store.get("limits")
+      if lim != nil && lim.find("v") == 1 && lim.find("sentAt", 0) > seen seen = lim.find("sentAt", 0) end
+      when = self.local_hm(seen)
     end
     font("small")
     var w1 = text_ink_width(value)

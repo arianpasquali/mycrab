@@ -25,7 +25,10 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 
 - Up to 5 local Claude Code sessions, waiting before working before done.
 - `state` is `wait` while a permission dialog or a question (`AskUserQuestion`) waits for the person, `work` while Claude works, and `done` when the turn has ended. Calls that auto mode's classifier decides do not count as waiting. A permission dialog of a subagent does.
+- The mod keeps every open dialog of a session by tool name and input. `wait` ends when all of them are answered: the tool ran, failed or was denied. It also ends when the main loop sends its next request. An approved tool therefore counts as waiting until it has run.
+- `nr` is the session's number on the clock, from 1 to 99: the lowest number no other running session uses, kept for the life of the session.
 - `id` is 6 characters of a hash of the session ID. The raw ID never leaves the computer.
+- A session that ends leaves a marker under its key for a day. The shared store has no compare-and-swap, so a write of another process can drop a key for a moment; the mod keeps an entry it saw in the last 3 minutes until it finds that marker, and writes its own entry again every minute.
 - `name` is optional and only sent with the mod setting **Send project names**: up to 7 ASCII capital letters, digits, `-` or `_`.
 - `seq` is `sentAt` in milliseconds. The script ignores a list with a lower `seq` than the one it already has.
 - `validUntil` is 12 minutes after `sentAt`. The mod sends the list again every 5 minutes.

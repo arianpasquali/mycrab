@@ -32,7 +32,7 @@ Next to Clawd, the clock rotates through these pages, 6 seconds each:
 
 The numbers turn yellow at 50 %, orange at 75 % and red at 95 %. The blue dot on the 7d bar shows how much of the week has passed. If the filled part of the bar reaches past the dot, you are using your limit faster than the week goes by.
 
-The app moves to the front of the rotation once when a limit reaches 75 % and once at 95 %, and each time a session starts waiting for you.
+The app moves to the front of the rotation once when a limit reaches 75 % and once at 95 %, and each time a session starts waiting for you. After you approve a command, the "waiting for you" page stays until that command has finished, because Claude Code reports the approval only then. Without project names, each session keeps its number for as long as it runs.
 
 ## Installation
 
