@@ -43,18 +43,18 @@ The app moves to the front of the rotation once when a limit reaches 75 % and on
 
 ### 2. Install the mod in Claude Code
 
-In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `marcomarkl/awtrix-claude-limits`, then **Add plugin**.
+In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `marcomarkl/quotacrab`, then **Add plugin**.
 
 At the prompt of a terminal session:
 
 ```
-/plugin install quotacrab-awtrix --marketplace marcomarkl/awtrix-claude-limits
+/plugin install quotacrab-awtrix --marketplace marcomarkl/quotacrab
 ```
 
 From a shell:
 
 ```bash
-claude plugin install quotacrab-awtrix --marketplace marcomarkl/awtrix-claude-limits
+claude plugin install quotacrab-awtrix --marketplace marcomarkl/quotacrab
 ```
 
 During the installation, enter these settings:
@@ -68,7 +68,7 @@ During the installation, enter these settings:
 To change a setting later, pass the new value from a shell. Settings you leave out keep their values:
 
 ```bash
-echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab-awtrix@awtrix-claude-limits --values-stdin
+echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab-awtrix@quotacrab --values-stdin
 ```
 
 If macOS asks whether Claude may find devices on your local network, allow it. Otherwise the mod cannot reach the clock. A fixed IP address for the clock in your router keeps the connection working after the router restarts.
@@ -102,7 +102,7 @@ The mod sends the data over plain HTTP in your local network, straight from your
 
 ## Update and remove
 
-- Update the mod with `claude plugin update quotacrab-awtrix@awtrix-claude-limits` and remove it with `claude plugin uninstall quotacrab-awtrix@awtrix-claude-limits`. A restart of Claude Code applies the change.
+- Update the mod with `claude plugin update quotacrab-awtrix@quotacrab` and remove it with `claude plugin uninstall quotacrab-awtrix@quotacrab`. A restart of Claude Code applies the change.
 - Update or remove the script in the clock's web UI.
 
 ## Inspired by

@@ -14,7 +14,7 @@
 
 # Data: the mod quotacrab-awtrix writes {"limits": {...}, "sessions": {...}} with
 # PATCH /api/v1/apps/<app>/data, see schema/sample.json in
-# https://github.com/marcomarkl/awtrix-claude-limits. Every PATCH restarts this script, so
+# https://github.com/marcomarkl/quotacrab. Every PATCH restarts this script, so
 # everything that has to survive lives in the store: last (newest limits taken), slast
 # (newest sessions taken), jump and wjump (jumps done), page (knob), page0 (page shift).
 
