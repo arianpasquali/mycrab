@@ -1,7 +1,7 @@
 # @name    ClaudeLimits
 # @desc    Your Claude plan usage (5-hour and weekly limits) and what your Claude Code sessions are doing, with a pixel Clawd whose mood follows your usage. Needs the Claude Code mod quotacrab-awtrix. Unofficial fan project, not affiliated with or endorsed by Anthropic.
 # @author  marcomarkl
-# @version 2.0.0
+# @version 2.0.1
 # @display 52x16
 # @config  lang     select "Language"            default=English options=English,Deutsch help="Labels: 5h/7d or 5H/7T"
 # @config  p5h      bool   "5-hour page"         default=true
@@ -354,16 +354,19 @@ class ClaudeLimits
   def current(ps)
     var n = ps.size()
     if store.get("paging", "auto") == "knob" return modn(store.get("page", 0), n) end
-    var slot = epoch_ms() / (self.psec() * 1000)
+    var slot = (epoch_ms() - store.get("pshift", 0)) / (self.psec() * 1000)
     return modn(slot - store.get("page0", 0), n)
   end
 
-  # Make page i the one shown now.
+  # Make page i the one shown now, for a whole page time: the page steps start again now.
   def bring(ps, i)
     if store.get("paging", "auto") == "knob"
       store.set("page", i)
     else
-      store.set("page0", epoch_ms() / (self.psec() * 1000) - i)
+      var step = self.psec() * 1000
+      var shift = epoch_ms() % step
+      store.set("pshift", shift)
+      store.set("page0", (epoch_ms() - shift) / step - i)
     end
   end
 
@@ -523,8 +526,9 @@ class ClaudeLimits
     end
   end
 
-  def page_icons(ss, top, working, t)
-    self.clawd(top, working, t)
+  # Pages that show sessions: the symbols show the state, Clawd only the usage (no state twice).
+  def page_icons(ss, top, t)
+    self.clawd(top, false, t)
     var i = 0
     while i < ss.size()
       var st = ss[i].find("state", "done")
@@ -542,7 +546,8 @@ class ClaudeLimits
     return str(ss[i].find("nr", i + 1))
   end
 
-  # One session: Clawd shows its state, the symbol and its name (or number) on the right.
+  # One session: Clawd shows its state, its name (or number) stands on the right, with no
+  # symbol, so the state is shown once (design decision, Nov 2026).
   def page_each(ss, i, top, t)
     var st = ss[i].find("state", "done")
     if !ICON_COLOR.contains(st) st = "done" end
@@ -551,17 +556,15 @@ class ClaudeLimits
     else
       self.paint(st, t, 0)
     end
-    self.icon(st, X0, 5, ICON_COLOR.find(st, NAME))
     font("small")
-    text(X0 + 7, 10, self.name_of(ss, i), NAME)
+    text(X0, 10, self.name_of(ss, i), NAME)
   end
 
-  def page_wait(ss, i, t)
+  # Waiting for you: Clawd with wide eyes and the blinking "!", the name on the right.
+  def page_wait(ss, i, top, t)
     self.paint("wait", t, 0)
-    # the blinking "!" of the sessions page, so a name of 7 characters fits (design decision, Nov 2026: sign was too big)
-    if (t / 500) % 2 == 0 self.icon("wait", X0, 5, WHITE) end
     font("small")
-    text(X0 + 7, 10, self.name_of(ss, i), NAME)
+    text(X0, 10, self.name_of(ss, i), NAME)
   end
 
   # Local time of an epoch second: the clock's own hour() and minute() give the offset to UTC.
@@ -627,11 +630,11 @@ class ClaudeLimits
     elif kind == "ov"
       self.page_overview(ws, working, t)
     elif kind == "icons"
-      self.page_icons(ss, tp, working, t)
+      self.page_icons(ss, tp, t)
     elif kind == "each"
       self.page_each(ss, pg[1], tp, t)
     elif kind == "wait"
-      self.page_wait(ss, pg[1], t)
+      self.page_wait(ss, pg[1], tp, t)
     else
       self.page_status(t)
     end

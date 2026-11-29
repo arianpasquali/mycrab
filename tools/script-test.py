@@ -216,7 +216,7 @@ def main():
 
     # working dots above Clawd: three samples, and the counter check without work
     dots = []
-    page(lim, ses, 3)
+    page(lim, ses, 0)  # 5H: no session symbols there, so the dot above Clawd shows the work
     while len(dots) < 3:
         if c.current() == args.app:
             q = c.px()
@@ -224,6 +224,7 @@ def main():
                 dots.append(any(at(q, x, 1) == NAME for x in range(5, 12)))
         time.sleep(0.3)
     check("works: running dots above Clawd in every sample", all(dots), str(dots))
+    check("sessions page: no dot above Clawd (the symbols show the state)", not any(at(pxi, x, 1) == NAME for x in range(5, 12)))
     pxn = page(lim, sessions([("bbb222", "done", None)]), 0)
     check("no session works: no dots above Clawd", not any(at(pxn, x, 1) == NAME for x in range(5, 12)))
 
@@ -353,8 +354,16 @@ def main():
     time.sleep(1.0)
     new = c.jumps() - j0
     check("wait (a): jumps to the front within 3 s and logs 'jump wait'", took <= 3 and any("jump wait" in l for l in new), f"{took:.1f} s, {new}")
-    whites = [any(at(c.px(), x, y) == WHITE for x in range(18, 29) for y in range(2, 13)) or time.sleep(0.3) for _ in range(3)]
-    check("wait: white '!' at x 18-28 in one of three samples", any(whites))
+    shots = []
+    for _ in range(3):
+        shots.append(c.px())
+        time.sleep(0.3)
+    check("wait: Clawd's white '!' at x 14 in one of three samples", any(any(at(q, 14, y) == WHITE for y in range(0, 5)) for q in shots))
+    check("wait: the name starts at x 18, no symbol before it", all(any(at(q, x, y) == NAME for x in (18, 19, 20) for y in range(5, 10)) for q in shots))
+    # the jump came during the PATCH, up to 1 s before t0: 4 s after t0 is well inside its 6 s
+    time.sleep(max(0, 4.0 - (time.time() - t0)))
+    q = c.px()
+    check("wait: after the jump the page stays for its full time (still there after 4 s)", any(at(q, x, y) == NAME for x in (18, 19, 20) for y in range(5, 10)) and dark(q, 18, 51, 14, 15))
     c.away()
     j1 = c.jumps()
     same = json.loads(json.dumps(api(base, "GET", f"/apps/{args.app}/data")["slast"]))
@@ -378,9 +387,9 @@ def main():
     t0 = time.time()
     while time.time() - t0 < 13:  # a whole round: 7T and the sessions page, 6 s each
         q = c.px()
-        tri = tri or (c.current() == args.app and all(at(q, x, 12) == WHITE for x in range(18, 29)))
+        tri = tri or (c.current() == args.app and any(at(q, 14, y) == WHITE for y in range(0, 5)))
         time.sleep(0.4)
-    check("wait (d): done shows no wait page (no '!' sign in a whole round)", not tri)
+    check("wait (d): done shows no wait page (no '!' at Clawd in a whole round)", not tri)
     c.away()
     c.data(sessions=sessions(waiting, valid=-10))
     p_exp = page(lim1, sessions(waiting, valid=-10), 0)

@@ -39,7 +39,7 @@ Every PATCH restarts the script on the clock. The mod therefore sends at most on
 
 ## Keys the script keeps
 
-The script stores `last` (the newest `limits` it took), `slast` (the newest `sessions`), `jump` and `wjump` (jumps already made), `page` (the page in knob mode) and `page0` (the shift of the automatic page order). The mod never sends these keys.
+The script stores `last` (the newest `limits` it took), `slast` (the newest `sessions`), `jump` and `wjump` (jumps already made), `page` (the page in knob mode), and `page0` and `pshift` (the shift of the automatic page order, so a page the app jumps to gets its full time). The mod never sends these keys.
 
 ## Tools
 
