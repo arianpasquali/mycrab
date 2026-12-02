@@ -4,7 +4,7 @@
 
 ```bash
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
-claude plugin test "$PWD/quotacrab-awtrix"   # when you change the mod
+claude plugin test "$PWD/quotacrab"   # when you change the mod
 ```
 
 None of these needs a clock. `tools/script-test.py` needs a real AWTRIX NG clock and writes to it.
@@ -17,7 +17,7 @@ None of these needs a clock. `tools/script-test.py` needs a real AWTRIX NG clock
 | `src/quotacrab/scenes.py` | draws a page; `stage.py`, `font.py`, `clawd.py` are its tools |
 | `src/quotacrab/player.py` | decides what to send and when; no threads, no sleeping |
 | `src/quotacrab/clock.py`, `bridge.py` | HTTP to the clock; HTTP from the mod |
-| `quotacrab-awtrix/` | the mod in Claude Code (TypeScript) |
+| `quotacrab/` | the mod in Claude Code (TypeScript) |
 | `script/` | the AWTRIX NG script (Berry) |
 | `docs/data-interface.md` | the data format between mod and clock: the contract |
 | `.impeccable.md` | design rules for the scenes |

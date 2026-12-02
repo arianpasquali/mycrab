@@ -61,4 +61,4 @@ The script stores `last` (the newest `limits` it took), `slast` (the newest `ses
 - `python3 tools/payload.py check` checks every template. `python3 tools/payload.py validate < body.json` checks a request body.
 - `uv run tools/clawd.py --write` draws every Clawd frame and writes them into the scripts and into `preview/`.
 - `python3 tools/script-test.py <clock>` installs the script as `ClaudeLimitsTest` on a real clock, checks pages, colors, bars, the intro, the time of each view, the project pages, jumps and the status page from the clock's screen, and deletes the test app at the end. It takes about 12 minutes.
-- `claude plugin test quotacrab-awtrix` runs the mod's tests.
+- `claude plugin test quotacrab` runs the mod's tests.

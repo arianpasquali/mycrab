@@ -1,15 +1,15 @@
 {
-  "name": "quotacrab",
+  "name": "arianpasquali",
   "owner": {
-    "name": "marcomarkl"
+    "name": "arianpasquali"
   },
   "metadata": {
     "description": "Your Claude Code sessions and your Claude plan usage on a Ulanzi TC002 clock, with AWTRIX NG or (sessions only) Ulanzi's own firmware. Unofficial fan project, not affiliated with or endorsed by Anthropic."
   },
   "plugins": [
     {
-      "name": "quotacrab-awtrix",
-      "source": "./quotacrab-awtrix"
+      "name": "quotacrab",
+      "source": "./quotacrab"
     }
   ]
 }

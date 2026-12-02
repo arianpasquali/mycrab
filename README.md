@@ -23,7 +23,7 @@ A pixel Clawd on your Ulanzi TC002 clock shows what your Claude Code sessions ar
 - For plan usage: a Claude subscription (Pro, Max or Ultra). Claude Code reports usage limits only for these plans, not for API keys.
 - For the bridge: [uv](https://docs.astral.sh/uv/), which brings the right Python (3.12 or newer). The bridge itself needs no other packages.
 
-Both versions use the same mod in Claude Code, `quotacrab-awtrix`. It reads the state of your sessions and your usage and sends them on. The clock only gets new data while Claude Code runs.
+Both versions use the same mod in Claude Code, `quotacrab`. It reads the state of your sessions and your usage and sends them on. The clock only gets new data while Claude Code runs.
 
 ## Version 1: Ulanzi's own firmware
 
@@ -51,7 +51,6 @@ Clawd shares the rotation with your other custom apps. He comes to the front onc
    ```bash
    git clone https://github.com/arianpasquali/quotacrab.git
    cd quotacrab
-   git switch ulanzi-tc002-setup-65ea3f0e
    uv run quotacrab-bridge 192.168.1.50
    ```
 
@@ -105,20 +104,20 @@ A new session shows as `Session 1`, `Session 2` and so on until Claude Code has 
 
 ### Install the mod in Claude Code
 
-Both versions need this step.
+Both versions need this step. If you have `quotacrab-awtrix` installed, remove it first, or both send to the clock: `claude plugin uninstall quotacrab-awtrix@quotacrab`.
 
-In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `marcomarkl/quotacrab`, then **Add plugin**.
+In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `arianpasquali/quotacrab`, then **Add plugin**.
 
 At the prompt of a terminal session:
 
 ```
-/plugin install quotacrab-awtrix --marketplace marcomarkl/quotacrab
+/plugin install quotacrab --marketplace arianpasquali/quotacrab
 ```
 
 From a shell:
 
 ```bash
-claude plugin install quotacrab-awtrix --marketplace marcomarkl/quotacrab
+claude plugin install quotacrab --marketplace arianpasquali/quotacrab
 ```
 
 During the installation, enter these settings:
@@ -131,7 +130,7 @@ During the installation, enter these settings:
 To change a setting later, pass the new value from a shell. Settings you leave out keep their values:
 
 ```bash
-echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab-awtrix@quotacrab --values-stdin
+echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab@arianpasquali --values-stdin
 ```
 
 If macOS asks whether Claude may find devices on your local network, allow it. Otherwise the mod cannot reach the clock. A fixed IP address for the clock in your router keeps the connection working after the router restarts.
@@ -173,7 +172,7 @@ The mod sends the data over plain HTTP in your local network, straight from your
 
 ## Update and remove
 
-- Update the mod with `claude plugin update quotacrab-awtrix@quotacrab` and remove it with `claude plugin uninstall quotacrab-awtrix@quotacrab`. A restart of Claude Code applies the change.
+- Update the mod with `claude plugin update quotacrab@arianpasquali` and remove it with `claude plugin uninstall quotacrab@arianpasquali`. A restart of Claude Code applies the change.
 - With AWTRIX NG: update or remove the script in the clock's web UI.
 - With the bridge: update with `git pull` and start it again. Stop it with Ctrl-C to remove Clawd from the clock.
 
