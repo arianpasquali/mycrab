@@ -66,25 +66,7 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 
 ## The bridge for Ulanzi's own firmware
 
-The bridge (`src/mycrab/`) takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` and `activity` and ignores `limits`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=mycrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=mycrab` once.
-
-## `activity`, for the bridge only
-
-While Claude works, the mod also tells the bridge what it does right now, in a request of its own. It sends this to `127.0.0.1` or `localhost` only.
-
-```json
-{
-  "activity": {
-    "id": "k3x9qa",
-    "kind": "read",
-    "at": 1795893307000
-  }
-}
-```
-
-- `id` is the session's `id`. `at` is in milliseconds; the bridge ignores a report older than the one it has.
-- `kind` is `think`, `read`, `search`, `edit`, `run`, `web`, `delegate`, or `other` (the hammer). The mod sends it only when it changes. Subagents are not reported.
-- Thoughts, answers, file names and commands are never sent.
+The bridge (`src/mycrab/`) takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` only and ignores `limits`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=mycrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=mycrab` once.
 
 ## Limits on sending
 

@@ -10,8 +10,8 @@ import pytest
 
 from mycrab.bridge import HOST, MAX_BODY, Inbox, make_server, run
 from mycrab.clock import Clock, ClockError
-from mycrab.player import HOLD_S, REPEAT_S, Player
-from mycrab.sessions import Activity, Session, SessionList, SessionPage, State, pages
+from mycrab.player import REPEAT_S, Player
+from mycrab.sessions import Session, SessionList, State
 from mycrab.stage import Pixels
 
 NOW = 1_800_000_000.0
@@ -60,23 +60,6 @@ def test_an_alert_is_tried_again_after_an_error() -> None:
     clock.fail = False
     player.tick(waiting(), NOW, 106)
     assert clock.calls == ["show", "front"]
-
-
-def test_a_short_activity_stays_long_enough_to_be_seen() -> None:
-    player = Player(FakeClock())
-
-    def shown(kind: Activity, monotonic: float) -> Activity:
-        session = Session("abc123", State.WORK, 5, "T")
-        sessions = SessionList(1, int(NOW) + 600, (session,), {"abc123": (1, kind)})
-        (page,) = pages(sessions, NOW)
-        held = player._hold(page, monotonic)
-        assert isinstance(held, SessionPage)
-        return held.activity
-
-    assert shown(Activity.THINK, 100) is Activity.THINK
-    assert shown(Activity.READ, 100.5) is Activity.THINK
-    assert shown(Activity.OTHER, 101) is Activity.THINK
-    assert shown(Activity.READ, 100 + HOLD_S) is Activity.READ
 
 
 def test_an_unchanged_picture_is_only_repeated_now_and_then() -> None:

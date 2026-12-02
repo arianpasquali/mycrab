@@ -1,30 +1,16 @@
-from dataclasses import replace
 from itertools import pairwise
 
 import pytest
 
 from mycrab import font, scenes
-from mycrab.sessions import (
-    Activity,
-    NightPage,
-    OverviewPage,
-    Page,
-    Session,
-    SessionPage,
-    State,
-)
-from mycrab.stage import HEIGHT, TEXT_W, TEXT_X, WIDTH, Pixels
-from mycrab.thinking import STORY_STEPS
+from mycrab.sessions import NightPage, OverviewPage, Page, Session, SessionPage, State
+from mycrab.stage import HEIGHT, TEXT_X, WIDTH, Pixels
 
 LONG_TITLE = "FIX THE LOGIN PAGE (PART 2)"
 
 
 def page(state: State, title: str = "", minutes: int = 30, party: bool = True) -> SessionPage:
     return SessionPage(Session("abc123", state, 0, title), state, minutes, party)
-
-
-def working(kind: Activity, step: int = 0) -> SessionPage:
-    return SessionPage(Session("abc123", State.WORK, 0, ""), State.WORK, 30, False, kind, step)
 
 
 ALL_PAGES: list[Page] = [
@@ -55,21 +41,24 @@ def test_scenes_never_flash(shown: Page) -> None:
     assert all(abs(a - b) < 0.05 for a, b in pairwise(levels))
 
 
-@pytest.mark.parametrize("state", [State.WORK, State.WAIT, State.ASK])
-def test_a_long_title_is_read_to_its_end_before_the_page_changes(state: State) -> None:
-    shown = page(state, LONG_TITLE)
-    last = scenes.page_steps(shown) - 1
+def test_the_title_stays_still_and_shows_whole_letters() -> None:
     top = slice(0, 5 * WIDTH)
-    overflow = font.text_width(LONG_TITLE) - TEXT_W
-    assert overflow > 0
-    expected = {
-        TEXT_X + TEXT_W - 3 + dx + row * WIDTH
-        for row, bits in enumerate(font.GLYPHS[LONG_TITLE[-1]])
-        for dx, bit in enumerate(bits)
-        if bit == "#"
-    }
-    lit = {i for i, p in enumerate(scenes.draw(shown, last)[top]) if p == scenes.WHITE}
-    assert expected <= lit
+    frames = [scenes.draw(page(State.WORK, LONG_TITLE), step)[top] for step in range(60)]
+    assert all(f == frames[0] for f in frames)
+    assert frames[0] == scenes.draw(page(State.WORK, LONG_TITLE[: scenes.TITLE_CHARS]), 0)[top]
+    last = TEXT_X + font.GLYPH_STEP * (scenes.TITLE_CHARS - 1) + 2
+    assert last < WIDTH
+
+
+def test_a_request_shows_its_title_before_the_page_changes() -> None:
+    shown = page(State.WAIT, LONG_TITLE)
+    last = scenes.draw(shown, scenes.page_steps(shown) - 1)
+    assert scenes.WHITE in last[: 5 * WIDTH]
+
+
+def test_working_is_calm() -> None:
+    frames = [scenes.draw(page(State.WORK, LONG_TITLE), step) for step in range(60)]
+    assert sum(a != b for a, b in pairwise(frames)) <= 15
 
 
 def test_text_never_runs_into_clawd() -> None:
@@ -87,37 +76,6 @@ def test_one_brick_per_minute_up_to_the_limit() -> None:
         return sum(p in (scenes.BRICK, scenes.BRICK_DARK) for p in pixels) // 8
 
     assert [bricks(m) for m in (0, 1, 17, 18, 500)] == [1, 2, 18, 18, 18]
-
-
-@pytest.mark.parametrize("kind", Activity)
-def test_each_activity_has_its_own_moving_scene_below_the_title(kind: Activity) -> None:
-    frames = [scenes.draw(working(kind, step), step) for step in range(scenes.MIN_STEPS)]
-    assert len({tuple(f) for f in frames}) > 1
-    for other in Activity:
-        assert (frames[0] == scenes.draw(working(other), 0)) == (kind is other)
-    if kind not in (Activity.OTHER, Activity.THINK):
-        title_area = [
-            f[row * WIDTH + TEXT_X : (row + 1) * WIDTH] for f in frames for row in range(6)
-        ]
-        assert not any(map(any, title_area))
-
-
-@pytest.mark.parametrize("kind", Activity)
-def test_activities_never_flash_and_stay_valid(kind: Activity) -> None:
-    frames = [scenes.draw(working(kind, step), step) for step in range(120)]
-    assert all(len(f) == WIDTH * HEIGHT and all(0 <= p <= 0xFFFFFF for p in f) for f in frames)
-    levels = [brightness(f) for f in frames]
-    assert all(abs(a - b) < 0.05 for a, b in pairwise(levels))
-
-
-def test_thinking_tells_two_stories_in_full_screen() -> None:
-    def picture(step: int) -> Pixels:
-        return scenes.draw(working(Activity.THINK, step), 0)
-
-    assert picture(0) != picture(STORY_STEPS)
-    assert picture(0) == picture(2 * STORY_STEPS)
-    titled = replace(working(Activity.THINK), session=Session("abc123", State.WORK, 0, "TITLE"))
-    assert scenes.draw(titled, 0) == picture(0)
 
 
 def test_every_glyph_is_three_by_five() -> None:

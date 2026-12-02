@@ -3,8 +3,6 @@ from typing import Any
 import pytest
 
 from mycrab.sessions import (
-    MAX_ACTIVITIES,
-    Activity,
     MalformedError,
     NightPage,
     OverviewPage,
@@ -71,33 +69,6 @@ def test_an_older_list_changes_nothing() -> None:
     assert newer.updated({"limits": {}}) is newer
 
 
-def activity(
-    kind: object = "read", at: object = 1, session_id: object = "abc123"
-) -> dict[str, Any]:
-    return {"activity": {"id": session_id, "kind": kind, "at": at}}
-
-
-def shown_activity(sessions: SessionList) -> Activity:
-    (page,) = pages(sessions, NOW)
-    assert isinstance(page, SessionPage)
-    return page.activity
-
-
-def test_activity_survives_a_new_list_and_ignores_older_reports() -> None:
-    sessions = taken(entry()).updated(activity("read", 5)).updated(body(entry(), seq=2))
-    assert shown_activity(sessions) is Activity.READ
-    assert shown_activity(sessions.updated(activity("think", 4))) is Activity.READ
-    assert shown_activity(sessions.updated(activity("think", 6))) is Activity.THINK
-    assert shown_activity(taken(entry())) is Activity.OTHER
-
-
-def test_activities_are_bounded() -> None:
-    sessions = SessionList()
-    for n in range(100):
-        sessions = sessions.updated(activity(at=n, session_id=str(n)))
-    assert list(sessions.activities) == [str(n) for n in range(100 - MAX_ACTIVITIES, 100)]
-
-
 def test_at_most_five_sessions() -> None:
     assert len(taken(*[entry()] * 8).sessions) == 5
 
@@ -115,11 +86,6 @@ def test_at_most_five_sessions() -> None:
         body({**entry(), "since": float("inf")}),
         body({**entry(), "id": ["a"]}),
         body({**entry(), "title": 5}),
-        {"activity": "read"},
-        activity("dance"),
-        activity(at="now"),
-        activity(session_id="x" * 65),
-        activity(session_id=5),
         {"sessions": {**body()["sessions"], "seq": True}},
     ],
 )

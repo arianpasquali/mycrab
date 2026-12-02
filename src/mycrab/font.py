@@ -57,7 +57,3 @@ GLYPHS: dict[str, tuple[str, ...]] = {
     "&": (".#.", "#.#", ".#.", "#.#", ".##"),
     "#": ("#.#", "###", "#.#", "###", "#.#"),
 }
-
-
-def text_width(text: str) -> int:
-    return max(0, GLYPH_STEP * len(text) - 1)
