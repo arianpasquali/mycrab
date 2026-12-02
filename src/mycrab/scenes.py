@@ -15,7 +15,7 @@ MAX_BRICKS = 18
 
 ORANGE, YELLOW, GREEN, SKY, WHITE = 0xFF7A3C, 0xFFD030, 0x40E040, 0x40C8FF, 0xFFFFFF
 BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
-STEEL, CREAM, CLOUD, SMOKE, WOOD = 0xA0B0C0, 0xF0E0C0, 0x707880, 0x707070, 0x906040
+STEEL, CREAM, CLOUD, WOOD = 0xA0B0C0, 0xF0E0C0, 0x707880, 0x906040
 PUPIL, SIGN_INK, RIPPLE, STAR, SLEEP = 0x180A04, 0x904010, 0xA08020, 0x9090B0, 0xC8C8FF
 
 BIG_QUESTION = ["XX.", "..X", ".X.", "...", ".X."]
@@ -55,7 +55,7 @@ def _session(stage: Stage, step: int, page: SessionPage) -> None:
         case State.ASK:
             _ask(stage, step)
         case State.DONE:
-            _done(stage, step)
+            _done(stage)
         case State.IDLE:
             _idle(stage, step)
         case State.FAIL:
@@ -131,12 +131,9 @@ def _ask(stage: Stage, step: int) -> None:
         stage.box(38 + 4 * i, 13, 2, 2, YELLOW)
 
 
-def _done(stage: Stage, step: int) -> None:
-    """The finished house with a smoking chimney."""
-    _house(stage, 28, lit=True)
-    stage.clawd(4, 2, "caret")
-    puff = step // 8 % 2
-    stage.dot(39 + puff, 1 - puff, SMOKE)
+def _done(stage: Stage) -> None:
+    """Only a happy Clawd."""
+    stage.clawd(18, 2, "caret")
 
 
 def _idle(stage: Stage, step: int) -> None:
