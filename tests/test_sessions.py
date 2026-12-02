@@ -41,7 +41,7 @@ def test_waiting_session_first_then_overview_then_the_others() -> None:
     first, second, third = pages(taken(work, wait), NOW)
     assert isinstance(first, SessionPage)
     assert isinstance(third, SessionPage)
-    assert (first.state, first.session.title) == (State.WAIT, "CLAUDE 2")  # never the folder
+    assert (first.state, first.session.title) == (State.WAIT, "")  # never the folder or a number
     assert second == overview
     assert (third.session.title, third.minutes) == ("FIX LOGIN PAGE", 12)
 

@@ -41,19 +41,31 @@ def test_scenes_never_flash(shown: Page) -> None:
     assert all(abs(a - b) < 0.05 for a, b in pairwise(levels))
 
 
-def test_the_title_stays_still_and_shows_whole_letters() -> None:
-    top = slice(0, 5 * WIDTH)
-    frames = [scenes.draw(page(State.WORK, LONG_TITLE), step)[top] for step in range(60)]
-    assert all(f == frames[0] for f in frames)
-    assert frames[0] == scenes.draw(page(State.WORK, LONG_TITLE[: scenes.TITLE_CHARS]), 0)[top]
-    last = TEXT_X + font.GLYPH_STEP * (scenes.TITLE_CHARS - 1) + 2
-    assert last < WIDTH
+@pytest.mark.parametrize(
+    ("title", "lines"),
+    [
+        ("FIX LOGIN PAGE", ["FIX", "LOGIN"]),
+        ("ADD THE NEW API TO IT", ["ADD NEW", "API IT"]),
+        ("REFACTORING", ["REFACTOR"]),
+        ("TO THE", ["TO THE"]),
+        ("", []),
+    ],
+)
+def test_a_title_becomes_its_first_words(title: str, lines: list[str]) -> None:
+    assert scenes.title_lines(title) == lines
+
+
+def test_working_shows_no_text() -> None:
+    assert scenes.draw(page(State.WORK, LONG_TITLE), 0) == scenes.draw(page(State.WORK), 0)
 
 
 def test_a_request_shows_its_title_before_the_page_changes() -> None:
     shown = page(State.WAIT, LONG_TITLE)
     last = scenes.draw(shown, scenes.page_steps(shown) - 1)
-    assert scenes.WHITE in last[: 5 * WIDTH]
+    assert scenes.WHITE in last
+    untitled = page(State.WAIT)
+    for step in range(scenes.page_steps(untitled)):
+        assert scenes.WHITE not in scenes.draw(untitled, step)
 
 
 def test_working_is_calm() -> None:
@@ -61,13 +73,8 @@ def test_working_is_calm() -> None:
     assert sum(a != b for a, b in pairwise(frames)) <= 15
 
 
-def test_text_never_runs_into_clawd() -> None:
-    for step in range(60):
-        with_text = scenes.draw(page(State.WORK, LONG_TITLE), step)
-        without = scenes.draw(page(State.WORK), step)
-        for row in range(HEIGHT):
-            left = slice(row * WIDTH, row * WIDTH + TEXT_X)
-            assert with_text[left] == without[left]
+def test_text_fits_beside_clawd() -> None:
+    assert TEXT_X + font.GLYPH_STEP * scenes.TITLE_CHARS - 1 <= WIDTH
 
 
 def test_one_brick_per_minute_up_to_the_limit() -> None:
