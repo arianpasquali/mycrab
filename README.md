@@ -21,13 +21,13 @@ A pixel Clawd on your Ulanzi TC002 clock shows what your Claude Code sessions ar
 - A Ulanzi TC002 clock in the same local network as your computer. Tested with Ulanzi firmware V1.0.17_2.0.4 and with AWTRIX NG 1.3.0.
 - Claude Code, in the desktop app or in a terminal. The AWTRIX NG version was tested with 2.1.331, the bridge with 2.1.334.
 - For plan usage: a Claude subscription (Pro, Max or Ultra). Claude Code reports usage limits only for these plans, not for API keys.
-- For the bridge: Python 3, and no other packages.
+- For the bridge: [uv](https://docs.astral.sh/uv/), which brings the right Python (3.12 or newer). The bridge itself needs no other packages.
 
 Both versions use the same mod in Claude Code, `quotacrab-awtrix`. It reads the state of your sessions and your usage and sends them on. The clock only gets new data while Claude Code runs.
 
 ## Version 1: Ulanzi's own firmware
 
-A bridge on your computer, `tools/ulanzi-bridge.py`, takes the data from the same mod, draws the pictures and sends them to a TC002 that still runs Ulanzi's firmware. Nothing is flashed. Tested with firmware V1.0.17_2.0.4 on macOS.
+A bridge on your computer (`src/quotacrab/`) takes the data from the same mod, draws the pictures and sends them to a TC002 that still runs Ulanzi's firmware. Nothing is flashed. Tested with firmware V1.0.17_2.0.4 on macOS.
 
 It shows your sessions only, not your usage limits, and has no settings page and no knob control.
 
@@ -52,7 +52,7 @@ Clawd shares the rotation with your other custom apps. He comes to the front onc
    git clone https://github.com/arianpasquali/quotacrab.git
    cd quotacrab
    git switch ulanzi-tc002-setup-65ea3f0e
-   python3 tools/ulanzi-bridge.py 192.168.1.50
+   uv run quotacrab-bridge 192.168.1.50
    ```
 
 2. [Install the mod](#install-the-mod-in-claude-code) and enter `127.0.0.1:8787` as the clock address.
@@ -63,7 +63,7 @@ Ctrl-C stops the bridge and removes Clawd from the clock. The bridge does not st
 ### When something is wrong
 
 - **The "No session" scene although Claude runs:** restart that Claude Code session and send a message. After a restart of the bridge it can take up to 5 minutes until open sessions show again.
-- **No Clawd at all:** check that the bridge runs. It prints `clock:` and the reason when it cannot reach the clock.
+- **No Clawd at all:** check that the bridge runs. It logs `clock:` and the reason when it cannot reach the clock.
 - **An old picture stays:** the bridge was killed or the computer is off. Start the bridge again.
 - **Slow clock or busy Wi-Fi:** in our test, an animated GIF and the clock's small font did not show right, so the bridge sends each step as its own picture. That is up to 5 small requests per second while something moves.
 
@@ -188,7 +188,7 @@ These projects gave ideas. No code was taken from them.
 
 ## For developers
 
-The data format between mod and clock is described in [docs/data-interface.md](docs/data-interface.md). `tools/` holds the Clawd generator, a payload checker, a test that checks the script on a real clock, and the bridge and scenes for Ulanzi's firmware. `python3 tools/ulanzi-bridge.py --self-test` and `python3 tools/ulanzi_scenes.py` check these two without a clock.
+The data format between mod and clock is described in [docs/data-interface.md](docs/data-interface.md). `tools/` holds the Clawd generator, a payload checker, and a test that checks the script on a real clock. `src/quotacrab/` holds the bridge, `tests/` its tests. [AGENTS.md](AGENTS.md) has the commands and the rules for changes.
 
 ## License
 
