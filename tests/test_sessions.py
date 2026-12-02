@@ -43,7 +43,7 @@ def test_waiting_session_first_then_overview_then_the_others() -> None:
     assert isinstance(third, SessionPage)
     assert (first.state, first.session.title) == (State.WAIT, "")  # never the folder or a number
     assert second == overview
-    assert (third.session.title, third.minutes) == ("FIX LOGIN PAGE", 12)
+    assert (third.session.title, int(third.worked) // 60) == ("FIX LOGIN PAGE", 12)
 
 
 @pytest.mark.parametrize(("age", "state"), [(10, State.DONE), (300, State.DONE), (400, State.IDLE)])
@@ -51,6 +51,35 @@ def test_done_becomes_idle(age: int, state: State) -> None:
     (page,) = pages(taken(entry("done", age=age)), NOW)
     assert isinstance(page, SessionPage)
     assert page.state == state
+
+
+def minutes(*steps: tuple[str, int], now: int) -> int:
+    """The wall's minutes after states that each began at a minute."""
+    sessions = SessionList()
+    for seq, (state, minute) in enumerate(steps):
+        item = {"id": "abc123", "state": state, "since": NOW + 60 * minute}
+        sessions = sessions.updated(body(item, seq=seq, valid=99_999))
+    (page,) = pages(sessions, NOW + 60 * now)
+    assert isinstance(page, SessionPage)
+    return int(page.worked) // 60
+
+
+def test_the_wall_keeps_growing_after_a_request_but_waiting_does_not_count() -> None:
+    assert minutes(("work", 0), ("wait", 5), ("work", 15), now=18) == 8
+    assert (
+        minutes(
+            ("work", 0), ("wait", 5), ("ask", 6), ("work", 9), ("wait", 11), ("work", 20), now=21
+        )
+        == 8
+    )
+    assert minutes(("work", 0), ("wait", 5), ("work", 15), ("work", 15), now=18) == 8  # sent again
+
+
+def test_a_new_turn_starts_a_new_wall() -> None:
+    assert minutes(("work", 0), ("done", 5), ("work", 6), now=8) == 2
+    assert minutes(("work", 0), ("wait", 5), ("fail", 6), ("work", 7), now=8) == 1
+    assert minutes(("done", 0), ("wait", 5), ("work", 7), now=8) == 1
+    assert minutes(("work", 0), ("work", 4), now=8) == 4
 
 
 def test_a_new_request_has_a_new_key_until_it_expires() -> None:

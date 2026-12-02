@@ -33,7 +33,7 @@ It shows your sessions only, not your usage limits, and has no settings page and
 
 | State | Scene |
 | --- | --- |
-| Working | Clawd taps a wall together, one brick per minute up to 18 |
+| Working | Clawd taps a wall together, one brick per minute. After 18 the wall becomes a small house on a hill, up to 5. Time spent waiting for you does not count |
 | Waiting for your permission | Clawd knocks on the glass beside a `!`, then the start of the session's title follows |
 | Asking you something | Clawd holds up a `?` sign, then the start of the session's title follows |
 | Done | Clawd with a happy face |
