@@ -36,7 +36,7 @@ It shows your sessions only, not your usage limits, and has no settings page and
 | Working | Clawd taps a wall together, one brick per minute up to 18 |
 | Waiting for your permission | Clawd knocks on the glass beside a `!`, then the start of the session's title follows |
 | Asking you something | Clawd holds up a `?` sign, then the start of the session's title follows |
-| Done | a finished house, with confetti in the first 30 seconds |
+| Done | Clawd smiles beside the finished house |
 | Idle (done for over 5 minutes) | Clawd rests beside the lit house |
 | Stopped by an error or by you | rain cloud, crossed eyes, fallen bricks |
 | No session | night, Clawd sleeps |
@@ -57,7 +57,47 @@ Clawd shares the rotation with your other custom apps. He comes to the front onc
 2. [Install the mod](#install-the-mod-in-claude-code) and enter `127.0.0.1:8787` as the clock address.
 3. Restart every open Claude Code session. Sessions started before the mod was installed may not report.
 
-Ctrl-C stops the bridge and removes Clawd from the clock. The bridge does not start by itself when you log in.
+Ctrl-C stops the bridge and removes Clawd from the clock. It does not start by itself when you log in, unless you set that up.
+
+### Start it at login (macOS)
+
+1. Install the bridge as a program of its own:
+
+   ```bash
+   uv tool install git+https://github.com/arianpasquali/mycrab
+   ```
+
+2. Save this as `~/Library/LaunchAgents/mycrab.plist`. Replace `YOU` and the clock's address:
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+     <key>Label</key><string>mycrab</string>
+     <key>ProgramArguments</key>
+     <array>
+       <string>/Users/YOU/.local/bin/mycrab-bridge</string>
+       <string>192.168.1.50</string>
+     </array>
+     <key>RunAtLoad</key><true/>
+     <key>KeepAlive</key><true/>
+     <key>ThrottleInterval</key><integer>30</integer>
+     <key>StandardOutPath</key><string>/Users/YOU/Library/Logs/mycrab.log</string>
+     <key>StandardErrorPath</key><string>/Users/YOU/Library/Logs/mycrab.log</string>
+   </dict>
+   </plist>
+   ```
+
+3. Stop a bridge that already runs, then start this one:
+
+   ```bash
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/mycrab.plist
+   ```
+
+4. If the log says `No route to host`, allow it under **System Settings > Privacy & Security > Local Network**.
+
+To update: `uv tool upgrade mycrab`, then `launchctl kickstart -k gui/$(id -u)/mycrab`. To stop: `launchctl bootout gui/$(id -u)/mycrab`.
 
 ### When something is wrong
 

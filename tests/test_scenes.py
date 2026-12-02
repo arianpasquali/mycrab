@@ -9,13 +9,12 @@ from mycrab.stage import HEIGHT, TEXT_X, WIDTH, Pixels
 LONG_TITLE = "FIX THE LOGIN PAGE (PART 2)"
 
 
-def page(state: State, title: str = "", minutes: int = 30, party: bool = True) -> SessionPage:
-    return SessionPage(Session("abc123", state, 0, title), state, minutes, party)
+def page(state: State, title: str = "", minutes: int = 30) -> SessionPage:
+    return SessionPage(Session("abc123", state, 0, title), state, minutes)
 
 
 ALL_PAGES: list[Page] = [
     *(page(state, title) for state in State for title in ("", LONG_TITLE)),
-    page(State.DONE, party=False),
     OverviewPage(tuple(State)[:5]),
     NightPage(),
 ]
@@ -68,8 +67,9 @@ def test_a_request_shows_its_title_before_the_page_changes() -> None:
         assert scenes.WHITE not in scenes.draw(untitled, step)
 
 
-def test_working_is_calm() -> None:
-    frames = [scenes.draw(page(State.WORK, LONG_TITLE), step) for step in range(60)]
+@pytest.mark.parametrize("state", [State.WORK, State.DONE, State.IDLE])
+def test_no_fuss_unless_claude_needs_you(state: State) -> None:
+    frames = [scenes.draw(page(state, LONG_TITLE), step) for step in range(60)]
     assert sum(a != b for a, b in pairwise(frames)) <= 15
 
 

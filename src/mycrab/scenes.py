@@ -11,7 +11,6 @@ TITLE_CHARS = 8  # letters that fit on a line beside Clawd; a title never moves
 TITLE_LINES = 2
 TAP_STEPS = 15  # steps between two taps of the hammer
 KNOCK_STEPS = 20  # steps of knocking before the title
-PARTY_STEPS = 24
 MAX_BRICKS = 18
 
 ORANGE, YELLOW, GREEN, SKY, WHITE = 0xFF7A3C, 0xFFD030, 0x40E040, 0x40C8FF, 0xFFFFFF
@@ -56,7 +55,7 @@ def _session(stage: Stage, step: int, page: SessionPage) -> None:
         case State.ASK:
             _ask(stage, step)
         case State.DONE:
-            _done(stage, step, page.party)
+            _done(stage, step)
         case State.IDLE:
             _idle(stage, step)
         case State.FAIL:
@@ -132,18 +131,12 @@ def _ask(stage: Stage, step: int) -> None:
         stage.box(38 + 4 * i, 13, 2, 2, YELLOW)
 
 
-def _done(stage: Stage, step: int, party: bool) -> None:
-    """The finished house, at first with a jumping Clawd and confetti."""
+def _done(stage: Stage, step: int) -> None:
+    """The finished house with a smoking chimney."""
     _house(stage, 28, lit=True)
-    celebrating = party and step < PARTY_STEPS
-    jump = (0, 1, 2, 2, 1, 0)[step % 6] if celebrating and step < 18 else 0
-    stage.clawd(4, 2 - jump, "caret")
-    if celebrating:
-        for i, color in enumerate((YELLOW, GREEN, SKY, ORANGE, CREAM, YELLOW, GREEN, SKY)):
-            stage.dot(2 + i * 6 + (step // 2 + i) % 2, (step + i * 5) % 24 - 6, color)
-    else:
-        puff = step // 8 % 2
-        stage.dot(39 + puff, 1 - puff, SMOKE)
+    stage.clawd(4, 2, "caret")
+    puff = step // 8 % 2
+    stage.dot(39 + puff, 1 - puff, SMOKE)
 
 
 def _idle(stage: Stage, step: int) -> None:

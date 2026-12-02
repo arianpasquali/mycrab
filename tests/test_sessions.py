@@ -46,14 +46,11 @@ def test_waiting_session_first_then_overview_then_the_others() -> None:
     assert (third.session.title, third.minutes) == ("FIX LOGIN PAGE", 12)
 
 
-@pytest.mark.parametrize(
-    ("age", "state", "party"),
-    [(10, State.DONE, True), (100, State.DONE, False), (400, State.IDLE, False)],
-)
-def test_done_celebrates_then_rests_then_is_idle(age: int, state: State, party: bool) -> None:
+@pytest.mark.parametrize(("age", "state"), [(10, State.DONE), (300, State.DONE), (400, State.IDLE)])
+def test_done_becomes_idle(age: int, state: State) -> None:
     (page,) = pages(taken(entry("done", age=age)), NOW)
     assert isinstance(page, SessionPage)
-    assert (page.state, page.party) == (state, party)
+    assert page.state == state
 
 
 def test_a_new_request_has_a_new_key_until_it_expires() -> None:
