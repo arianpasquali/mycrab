@@ -36,7 +36,7 @@ It shows your sessions only, not your usage limits, and has no settings page and
 | Working | Clawd taps a wall together, one brick per minute up to 18 |
 | Waiting for your permission | Clawd knocks on the glass beside a `!`, then the start of the session's title follows |
 | Asking you something | Clawd holds up a `?` sign, then the start of the session's title follows |
-| Done | Clawd smiles beside the finished house |
+| Done | Clawd with a happy face |
 | Idle (done for over 5 minutes) | Clawd rests beside the lit house |
 | Stopped by an error or by you | rain cloud, crossed eyes, fallen bricks |
 | No session | night, Clawd sleeps |
