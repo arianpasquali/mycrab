@@ -1,0 +1,38 @@
+[project]
+name = "mycrab"
+version = "0.1.0"
+description = "Shows Claude Code sessions as Clawd scenes on a TC002 with Ulanzi's own firmware"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+mycrab-bridge = "mycrab.__main__:main"
+
+[dependency-groups]
+dev = ["mypy>=1.18", "pytest>=8", "ruff>=0.14"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "mycrab"
+
+[tool.ruff]
+line-length = 100
+# The original author's tools keep their layout.
+extend-exclude = ["tools"]
+
+[tool.ruff.lint]
+select = ["ANN", "B", "C90", "E", "F", "I", "N", "PTH", "RET", "RUF", "SIM", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# The original author's drawing code, moved here from tools/ as it was.
+"src/mycrab/clawd.py" = ["C901", "E501", "RUF005"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

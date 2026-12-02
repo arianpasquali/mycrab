@@ -1,21 +1,80 @@
-# Claude Limits
+# Mycrab
 
-See how much of your Claude plan you have used, and what your Claude Code sessions are doing, on an AWTRIX NG clock. A pixel Clawd on the left gets more tired the closer you get to your limit.
+A pixel Clawd on your Ulanzi TC002 clock shows what your Claude Code sessions are doing. He builds while Claude works, knocks when Claude needs you, and sleeps when nothing is running. With the AWTRIX NG firmware he also shows how much of your Claude plan you have used.
 
-> **Unofficial fan project, not affiliated with or endorsed by Anthropic.**
+> **Unofficial fan project, not affiliated with or endorsed by Anthropic.** Based on [quotacrab by marcomarkl](https://github.com/marcomarkl/quotacrab), who made the mod and the AWTRIX NG script. This version adds the bridge for Ulanzi's own firmware.
 
-![Clawd in every mood](preview/clawd-all.png)
+![Clawd's scenes on the TC002](preview/tc002-scenes.png)
+
+## Choose your version
+
+| | [Ulanzi's own firmware](#version-1-ulanzis-own-firmware) | [AWTRIX NG](#version-2-awtrix-ng) |
+| --- | --- | --- |
+| Change the clock's firmware | no | yes |
+| Session states and titles | yes, as full-screen scenes | yes, as project pages |
+| Plan usage (5 hours and week) | no | yes |
+| Settings page and knob | no | yes |
+| Runs on your computer | the mod and a small bridge | the mod |
 
 ## What you need
 
-- A Claude subscription (Pro, Max or Ultra). Claude Code reports usage limits only for these plans, not for API keys.
-- Claude Code, in the desktop app or in a terminal. Tested with Claude Code 2.1.331.
-- A Ulanzi TC002 clock with the AWTRIX NG firmware. Tested with AWTRIX NG 1.3.0.
-- The clock and your computer in the same local network.
+- A Ulanzi TC002 clock in the same local network as your computer. Tested with Ulanzi firmware V1.0.17_2.0.4 and with AWTRIX NG 1.3.0.
+- Claude Code, in the desktop app or in a terminal. The AWTRIX NG version was tested with 2.1.331, the bridge with 2.1.334.
+- For plan usage: a Claude subscription (Pro, Max or Ultra). Claude Code reports usage limits only for these plans, not for API keys.
+- For the bridge: [uv](https://docs.astral.sh/uv/), which brings the right Python (3.12 or newer). The bridge itself needs no other packages.
 
-The project has two parts. A script on the clock draws everything. A mod in Claude Code, `quotacrab-awtrix`, reads your usage and the state of your sessions and sends them to the clock. The clock only gets data while Claude Code runs.
+Both versions use the same mod in Claude Code, `mycrab`. It reads the state of your sessions and your usage and sends them on. The clock only gets new data while Claude Code runs.
 
-## What the clock shows
+## Version 1: Ulanzi's own firmware
+
+A bridge on your computer (`src/mycrab/`) takes the data from the same mod, draws the pictures and sends them to a TC002 that still runs Ulanzi's firmware. Nothing is flashed. Tested with firmware V1.0.17_2.0.4 on macOS.
+
+It shows your sessions only, not your usage limits, and has no settings page and no knob control.
+
+| State | Scene |
+| --- | --- |
+| Working | Clawd hammers a wall together, one brick per minute up to 18, under the session's title |
+| Waiting for your permission | Clawd knocks on the glass beside a `!`, then the title and `WAIT!` follow |
+| Asking you something | Clawd holds up a `?` sign, then the title and `ASK?` follow |
+| Done | a finished house, with confetti in the first 30 seconds |
+| Idle (done for over 5 minutes) | Clawd rests beside the lit house |
+| Stopped by an error or by you | rain cloud, crossed eyes, fallen bricks |
+| No session | night, Clawd sleeps |
+| Two or more sessions | an extra page with one small Clawd per session, up to 5 |
+
+Clawd shares the rotation with your other custom apps. He comes to the front once each time a session starts waiting for you. A session without a title yet shows as `CLAUDE 1`, `CLAUDE 2` and so on. Open `preview/tc002-scenes.html` in a browser to see the scenes move.
+
+### Set it up
+
+1. Get this repository and start the bridge with your clock's IP address. Leave it running:
+
+   ```bash
+   git clone https://github.com/arianpasquali/mycrab.git
+   cd mycrab
+   uv run mycrab-bridge 192.168.1.50
+   ```
+
+2. [Install the mod](#install-the-mod-in-claude-code) and enter `127.0.0.1:8787` as the clock address.
+3. Restart every open Claude Code session. Sessions started before the mod was installed may not report.
+
+Ctrl-C stops the bridge and removes Clawd from the clock. The bridge does not start by itself when you log in.
+
+### When something is wrong
+
+- **The "No session" scene although Claude runs:** restart that Claude Code session and send a message. After a restart of the bridge it can take up to 5 minutes until open sessions show again.
+- **No Clawd at all:** check that the bridge runs. It logs `clock:` and the reason when it cannot reach the clock.
+- **An old picture stays:** the bridge was killed or the computer is off. Start the bridge again.
+- **Slow clock or busy Wi-Fi:** in our test, an animated GIF and the clock's small font did not show right, so the bridge sends each step as its own picture. That is up to 5 small requests per second while something moves.
+
+The bridge listens on your own computer only. The pictures, with the session titles, go to the clock over plain HTTP.
+
+## Version 2: AWTRIX NG
+
+A script on the clock draws everything. On the clock the app is called **Claude Limits**.
+
+![Clawd in every mood](preview/clawd-all.png)
+
+### What the clock shows
 
 Clawd's mood follows your usage: relaxed below 25 %, content from 25 %, concentrated from 50 %, sweating from 75 % and asleep from 95 %. While Claude is working in one of your sessions, a white dot runs above his head.
 
@@ -38,47 +97,47 @@ The app moves to the front of the rotation once when a limit reaches 75 % and on
 
 A new session shows as `Session 1`, `Session 2` and so on until Claude Code has given it a title, usually after your second message. The clock shows up to 5 sessions across all projects. Two project folders with the same name share one page.
 
-## Installation
-
-### 1. Install the script on the clock
+### Install the script on the clock
 
 1. Open the clock's web UI and install **Claude Limits** from the AWTRIX Hub. You can also upload `script/ClaudeLimits.be` yourself on the **Scripts** tab.
 2. On the **Apps** tab, note the name the app got, usually `ClaudeLimits`. The mod needs this name.
 
-### 2. Install the mod in Claude Code
+### Install the mod in Claude Code
 
-In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `marcomarkl/quotacrab`, then **Add plugin**.
+Both versions need this step. If you have `quotacrab-awtrix` installed, remove it first, or both send to the clock: `claude plugin uninstall quotacrab-awtrix@quotacrab`.
+
+In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `arianpasquali/mycrab`, then **Add plugin**.
 
 At the prompt of a terminal session:
 
 ```
-/plugin install quotacrab-awtrix --marketplace marcomarkl/quotacrab
+/plugin install mycrab --marketplace arianpasquali/mycrab
 ```
 
 From a shell:
 
 ```bash
-claude plugin install quotacrab-awtrix --marketplace marcomarkl/quotacrab
+claude plugin install mycrab --marketplace arianpasquali/mycrab
 ```
 
 During the installation, enter these settings:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Clock address | none | The IP address or host name of your clock, for example `192.168.1.50` or `awtrix.local`. Nothing is sent until you enter one. |
+| Clock address | none | The IP address or host name of your clock, for example `192.168.1.50` or `awtrix.local`. With the bridge: `127.0.0.1:8787`. Nothing is sent until you enter one. |
 | App name on the clock | `ClaudeLimits` | The name from the **Apps** tab. |
 
 To change a setting later, pass the new value from a shell. Settings you leave out keep their values:
 
 ```bash
-echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab-awtrix@quotacrab --values-stdin
+echo '{"clock_address": "192.168.1.60"}' | claude plugin configure mycrab@arianpasquali --values-stdin
 ```
 
 If macOS asks whether Claude may find devices on your local network, allow it. Otherwise the mod cannot reach the clock. A fixed IP address for the clock in your router keeps the connection working after the router restarts.
 
 The first values appear on the clock after the first answer in a Claude Code session, usually within 30 seconds.
 
-### 3. Adjust the app on the clock
+### Adjust the app on the clock
 
 On the clock's **Apps** tab, press **⚙** in the row of Claude Limits. The settings come in groups, one per page, after a general group. Every number of seconds goes from 3 to 30.
 
@@ -99,7 +158,7 @@ On the clock's **Apps** tab, press **⚙** in the row of Claude Limits. The sett
 | Status page | Without current data | `hide` | `hide` removes the app from the rotation. `status` shows Clawd walking with your last known usage. |
 | Status page | Seconds | 6 | How long the status page stays. |
 
-## When nothing shows up
+### When nothing shows up
 
 - Type `/clock-limits-status` in a Claude Code session. It shows the clock address, the last successful send, the last error and the limits Claude Code reports.
 - An error 404 usually means the app name in the mod does not match the name on the clock's **Apps** tab.
@@ -109,12 +168,13 @@ On the clock's **Apps** tab, press **⚙** in the row of Claude Limits. The sett
 
 ## Privacy
 
-The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. It contains percentages, times, and for each session its state, the name of its project folder and its title. It contains nothing that identifies your account, and the session IDs stay on your computer. Anyone on your network who can open the clock's web UI can read the project names and session titles there.
+The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. With the bridge, the mod's data stays on your computer, and the bridge sends only the finished pictures, session titles included. It contains percentages, times, and for each session its state, the name of its project folder and its title. It contains nothing that identifies your account, and the session IDs stay on your computer. Anyone on your network who can open the clock's web UI can read the project names and session titles there.
 
 ## Update and remove
 
-- Update the mod with `claude plugin update quotacrab-awtrix@quotacrab` and remove it with `claude plugin uninstall quotacrab-awtrix@quotacrab`. A restart of Claude Code applies the change.
-- Update or remove the script in the clock's web UI.
+- Update the mod with `claude plugin update mycrab@arianpasquali` and remove it with `claude plugin uninstall mycrab@arianpasquali`. A restart of Claude Code applies the change.
+- With AWTRIX NG: update or remove the script in the clock's web UI.
+- With the bridge: update with `git pull` and start it again. Stop it with Ctrl-C to remove Clawd from the clock.
 
 ## Inspired by
 
@@ -127,7 +187,7 @@ These projects gave ideas. No code was taken from them.
 
 ## For developers
 
-The data format between mod and clock is described in [docs/data-interface.md](docs/data-interface.md). `tools/` holds the Clawd generator, a payload checker and a test that checks the script on a real clock.
+The data format between mod and clock is described in [docs/data-interface.md](docs/data-interface.md). `tools/` holds the Clawd generator, a payload checker, and a test that checks the script on a real clock. `src/mycrab/` holds the bridge, `tests/` its tests. [AGENTS.md](AGENTS.md) has the commands and the rules for changes.
 
 ## License
 

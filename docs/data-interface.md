@@ -7,11 +7,36 @@ This page is for people who want to change the mod or the script, or feed the cl
 The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/data` and `Content-Type: application/json`. A body holds `limits`, `sessions` or both:
 
 ```json
-{ "limits": { "v": 1, "measuredAt": 1795893277, "sentAt": 1795893307, "validUntil": 1795894807,
-              "windows": { "seven_day": { "pct": 27, "resetsAt": 1796400000 } } },
-  "sessions": { "v": 1, "seq": 1795893307000, "sentAt": 1795893307, "validUntil": 1795894027,
-                "list": [ { "id": "k3x9qa", "nr": 1, "state": "wait", "since": 1795893300,
-                            "project": "home-garden", "title": "Plan the watering schedule" } ] } }
+{
+  "limits": {
+    "v": 1,
+    "measuredAt": 1795893277,
+    "sentAt": 1795893307,
+    "validUntil": 1795894807,
+    "windows": {
+      "seven_day": {
+        "pct": 27,
+        "resetsAt": 1796400000
+      }
+    }
+  },
+  "sessions": {
+    "v": 1,
+    "seq": 1795893307000,
+    "sentAt": 1795893307,
+    "validUntil": 1795894027,
+    "list": [
+      {
+        "id": "k3x9qa",
+        "nr": 1,
+        "state": "wait",
+        "since": 1795893300,
+        "project": "home-garden",
+        "title": "Plan the watering schedule"
+      }
+    ]
+  }
+}
 ```
 
 ## `limits`
@@ -39,6 +64,10 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 - `seq` is `sentAt` in milliseconds. The script ignores a list with a lower `seq` than the one it already has.
 - `validUntil` is 12 minutes after `sentAt`. The mod sends the list again every 5 minutes.
 
+## The bridge for Ulanzi's own firmware
+
+The bridge (`src/mycrab/`) takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` only and ignores `limits`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=mycrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=mycrab` once.
+
 ## Limits on sending
 
 Every PATCH restarts the script on the clock. The mod therefore sends at most once every 10 seconds across all sessions, waits 30 seconds after a change in usage and 10 seconds after a change in a session's state, and takes along whatever else has changed. When a session ends, it sends right away.
@@ -55,6 +84,6 @@ The script stores `last` (the newest `limits` it took), `slast` (the newest `ses
 
 - [`schema/sample.json`](../schema/sample.json) holds templates with times relative to now, including invalid `sessions` examples.
 - `python3 tools/payload.py check` checks every template. `python3 tools/payload.py validate < body.json` checks a request body.
-- `python3 tools/clawd.py --write` draws every Clawd frame and writes them into the scripts and into `preview/`.
+- `uv run tools/clawd.py --write` draws every Clawd frame and writes them into the scripts and into `preview/`.
 - `python3 tools/script-test.py <clock>` installs the script as `ClaudeLimitsTest` on a real clock, checks pages, colors, bars, the intro, the time of each view, the project pages, jumps and the status page from the clock's screen, and deletes the test app at the end. It takes about 12 minutes.
-- `claude plugin test quotacrab-awtrix` runs the mod's tests.
+- `claude plugin test mycrab` runs the mod's tests.

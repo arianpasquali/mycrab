@@ -1,4 +1,4 @@
-// Claude Limits (mod "quotacrab-awtrix"): sends the Claude plan usage windows
+// Claude Limits (mod "mycrab"): sends the Claude plan usage windows
 // to the Claude Limits app on an AWTRIX NG clock.
 // Unofficial fan project, not affiliated with or endorsed by Anthropic.
 //
