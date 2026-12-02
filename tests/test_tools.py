@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from quotacrab import clawd
+from mycrab import clawd
 
 ROOT = Path(__file__).resolve().parent.parent
 

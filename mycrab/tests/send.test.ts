@@ -1,4 +1,4 @@
-// Tests of the quotacrab mod (Claude Limits). The payload format is the one of
+// Tests of the mycrab mod (Claude Limits). The payload format is the one of
 // schema/sample.json: {"limits": {v, measuredAt, sentAt, validUntil, windows}}.
 import { expect, mock, test } from 'claude-code/testing'
 import type { On, SessionRateLimit } from 'claude-code'

@@ -1,4 +1,4 @@
-// Tests of the session states in the quotacrab mod (Claude Limits v2): what each
+// Tests of the session states in the mycrab mod (Claude Limits v2): what each
 // event does to this session's state, the shared store over several sessions, and the
 // `sessions` part of the PATCH (schema/sample.json, section sessions_variants).
 import { expect, mock, test } from 'claude-code/testing'

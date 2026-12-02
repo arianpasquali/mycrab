@@ -6,10 +6,10 @@ import logging
 import threading
 import time
 
-from quotacrab import scenes
-from quotacrab.clock import Clock, ClockError
-from quotacrab.player import Player
-from quotacrab.sessions import MalformedError, SessionList
+from mycrab import scenes
+from mycrab.clock import Clock, ClockError
+from mycrab.player import Player
+from mycrab.sessions import MalformedError, SessionList
 
 HOST, PORT = "127.0.0.1", 8787
 MAX_BODY = 65_536

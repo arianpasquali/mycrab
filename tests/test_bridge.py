@@ -8,11 +8,11 @@ from collections.abc import Iterator
 
 import pytest
 
-from quotacrab.bridge import HOST, MAX_BODY, Inbox, make_server, run
-from quotacrab.clock import Clock, ClockError
-from quotacrab.player import REPEAT_S, Player
-from quotacrab.sessions import Session, SessionList, State
-from quotacrab.stage import Pixels
+from mycrab.bridge import HOST, MAX_BODY, Inbox, make_server, run
+from mycrab.clock import Clock, ClockError
+from mycrab.player import REPEAT_S, Player
+from mycrab.sessions import Session, SessionList, State
+from mycrab.stage import Pixels
 
 NOW = 1_800_000_000.0
 

@@ -4,9 +4,9 @@ import http.client
 import json
 import urllib.request
 
-from quotacrab.stage import HEIGHT, WIDTH, Pixels
+from mycrab.stage import HEIGHT, WIDTH, Pixels
 
-APP = "quotacrab"
+APP = "mycrab"
 TIMEOUT_S = 8
 
 

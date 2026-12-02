@@ -2,10 +2,10 @@
 
 import logging
 
-from quotacrab import scenes
-from quotacrab.clock import Clock
-from quotacrab.sessions import SessionList, pages
-from quotacrab.stage import Pixels
+from mycrab import scenes
+from mycrab.clock import Clock
+from mycrab.sessions import SessionList, pages
+from mycrab.stage import Pixels
 
 REPEAT_S = 6  # an unchanged picture is sent again, in case another program removed the app
 

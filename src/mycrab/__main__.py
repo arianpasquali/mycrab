@@ -1,4 +1,4 @@
-"""Command line: quotacrab-bridge <clock-address>."""
+"""Command line: mycrab-bridge <clock-address>."""
 
 import argparse
 import logging
@@ -6,13 +6,13 @@ import signal
 import sys
 import threading
 
-from quotacrab import bridge
-from quotacrab.clock import Clock
+from mycrab import bridge
+from mycrab.clock import Clock
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        prog="quotacrab-bridge",
+        prog="mycrab-bridge",
         description="Shows your Claude Code sessions on a TC002 that runs Ulanzi's own firmware.",
         epilog=f"Set the mod's clock address to {bridge.HOST}:{bridge.PORT}.",
     )

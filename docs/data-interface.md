@@ -66,7 +66,7 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 
 ## The bridge for Ulanzi's own firmware
 
-The bridge (`src/quotacrab/`) takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` only and ignores `limits`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=quotacrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=quotacrab` once.
+The bridge (`src/mycrab/`) takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` only and ignores `limits`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=mycrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=mycrab` once.
 
 ## Limits on sending
 
@@ -86,4 +86,4 @@ The script stores `last` (the newest `limits` it took), `slast` (the newest `ses
 - `python3 tools/payload.py check` checks every template. `python3 tools/payload.py validate < body.json` checks a request body.
 - `uv run tools/clawd.py --write` draws every Clawd frame and writes them into the scripts and into `preview/`.
 - `python3 tools/script-test.py <clock>` installs the script as `ClaudeLimitsTest` on a real clock, checks pages, colors, bars, the intro, the time of each view, the project pages, jumps and the status page from the clock's screen, and deletes the test app at the end. It takes about 12 minutes.
-- `claude plugin test quotacrab` runs the mod's tests.
+- `claude plugin test mycrab` runs the mod's tests.

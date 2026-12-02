@@ -1,4 +1,4 @@
-# Quotacrab
+# Mycrab
 
 A pixel Clawd on your Ulanzi TC002 clock shows what your Claude Code sessions are doing. He builds while Claude works, knocks when Claude needs you, and sleeps when nothing is running. With the AWTRIX NG firmware he also shows how much of your Claude plan you have used.
 
@@ -23,11 +23,11 @@ A pixel Clawd on your Ulanzi TC002 clock shows what your Claude Code sessions ar
 - For plan usage: a Claude subscription (Pro, Max or Ultra). Claude Code reports usage limits only for these plans, not for API keys.
 - For the bridge: [uv](https://docs.astral.sh/uv/), which brings the right Python (3.12 or newer). The bridge itself needs no other packages.
 
-Both versions use the same mod in Claude Code, `quotacrab`. It reads the state of your sessions and your usage and sends them on. The clock only gets new data while Claude Code runs.
+Both versions use the same mod in Claude Code, `mycrab`. It reads the state of your sessions and your usage and sends them on. The clock only gets new data while Claude Code runs.
 
 ## Version 1: Ulanzi's own firmware
 
-A bridge on your computer (`src/quotacrab/`) takes the data from the same mod, draws the pictures and sends them to a TC002 that still runs Ulanzi's firmware. Nothing is flashed. Tested with firmware V1.0.17_2.0.4 on macOS.
+A bridge on your computer (`src/mycrab/`) takes the data from the same mod, draws the pictures and sends them to a TC002 that still runs Ulanzi's firmware. Nothing is flashed. Tested with firmware V1.0.17_2.0.4 on macOS.
 
 It shows your sessions only, not your usage limits, and has no settings page and no knob control.
 
@@ -49,9 +49,9 @@ Clawd shares the rotation with your other custom apps. He comes to the front onc
 1. Get this repository and start the bridge with your clock's IP address. Leave it running:
 
    ```bash
-   git clone https://github.com/arianpasquali/quotacrab.git
-   cd quotacrab
-   uv run quotacrab-bridge 192.168.1.50
+   git clone https://github.com/arianpasquali/mycrab.git
+   cd mycrab
+   uv run mycrab-bridge 192.168.1.50
    ```
 
 2. [Install the mod](#install-the-mod-in-claude-code) and enter `127.0.0.1:8787` as the clock address.
@@ -106,18 +106,18 @@ A new session shows as `Session 1`, `Session 2` and so on until Claude Code has 
 
 Both versions need this step. If you have `quotacrab-awtrix` installed, remove it first, or both send to the clock: `claude plugin uninstall quotacrab-awtrix@quotacrab`.
 
-In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `arianpasquali/quotacrab`, then **Add plugin**.
+In the desktop app, click **+** next to the prompt box, choose **Plugins**, then **Add marketplace** with `arianpasquali/mycrab`, then **Add plugin**.
 
 At the prompt of a terminal session:
 
 ```
-/plugin install quotacrab --marketplace arianpasquali/quotacrab
+/plugin install mycrab --marketplace arianpasquali/mycrab
 ```
 
 From a shell:
 
 ```bash
-claude plugin install quotacrab --marketplace arianpasquali/quotacrab
+claude plugin install mycrab --marketplace arianpasquali/mycrab
 ```
 
 During the installation, enter these settings:
@@ -130,7 +130,7 @@ During the installation, enter these settings:
 To change a setting later, pass the new value from a shell. Settings you leave out keep their values:
 
 ```bash
-echo '{"clock_address": "192.168.1.60"}' | claude plugin configure quotacrab@arianpasquali --values-stdin
+echo '{"clock_address": "192.168.1.60"}' | claude plugin configure mycrab@arianpasquali --values-stdin
 ```
 
 If macOS asks whether Claude may find devices on your local network, allow it. Otherwise the mod cannot reach the clock. A fixed IP address for the clock in your router keeps the connection working after the router restarts.
@@ -172,7 +172,7 @@ The mod sends the data over plain HTTP in your local network, straight from your
 
 ## Update and remove
 
-- Update the mod with `claude plugin update quotacrab@arianpasquali` and remove it with `claude plugin uninstall quotacrab@arianpasquali`. A restart of Claude Code applies the change.
+- Update the mod with `claude plugin update mycrab@arianpasquali` and remove it with `claude plugin uninstall mycrab@arianpasquali`. A restart of Claude Code applies the change.
 - With AWTRIX NG: update or remove the script in the clock's web UI.
 - With the bridge: update with `git pull` and start it again. Stop it with Ctrl-C to remove Clawd from the clock.
 
@@ -187,7 +187,7 @@ These projects gave ideas. No code was taken from them.
 
 ## For developers
 
-The data format between mod and clock is described in [docs/data-interface.md](docs/data-interface.md). `tools/` holds the Clawd generator, a payload checker, and a test that checks the script on a real clock. `src/quotacrab/` holds the bridge, `tests/` its tests. [AGENTS.md](AGENTS.md) has the commands and the rules for changes.
+The data format between mod and clock is described in [docs/data-interface.md](docs/data-interface.md). `tools/` holds the Clawd generator, a payload checker, and a test that checks the script on a real clock. `src/mycrab/` holds the bridge, `tests/` its tests. [AGENTS.md](AGENTS.md) has the commands and the rules for changes.
 
 ## License
 

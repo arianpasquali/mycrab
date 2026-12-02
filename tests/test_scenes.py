@@ -2,9 +2,9 @@ from itertools import pairwise
 
 import pytest
 
-from quotacrab import font, scenes
-from quotacrab.sessions import NightPage, OverviewPage, Page, Session, SessionPage, State
-from quotacrab.stage import HEIGHT, TEXT_W, TEXT_X, WIDTH, Pixels
+from mycrab import font, scenes
+from mycrab.sessions import NightPage, OverviewPage, Page, Session, SessionPage, State
+from mycrab.stage import HEIGHT, TEXT_W, TEXT_X, WIDTH, Pixels
 
 LONG_TITLE = "FIX THE LOGIN PAGE (PART 2)"
 

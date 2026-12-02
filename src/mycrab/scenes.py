@@ -1,8 +1,8 @@
 """Clawd's full-screen scenes. A scene draws one step of TICK_S seconds onto a Stage."""
 
-from quotacrab import clawd, font
-from quotacrab.sessions import OverviewPage, Page, SessionPage, State
-from quotacrab.stage import TEXT_W, Pixels, Stage
+from mycrab import clawd, font
+from mycrab.sessions import OverviewPage, Page, SessionPage, State
+from mycrab.stage import TEXT_W, Pixels, Stage
 
 TICK_S = 0.2
 MIN_STEPS = 30  # a page stays at least 6 seconds

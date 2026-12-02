@@ -8,8 +8,8 @@
   },
   "plugins": [
     {
-      "name": "quotacrab",
-      "source": "./quotacrab"
+      "name": "mycrab",
+      "source": "./mycrab"
     }
   ]
 }

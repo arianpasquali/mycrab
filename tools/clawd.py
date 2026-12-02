@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates every Clawd picture from src/quotacrab/clawd.py.
+"""Generates every Clawd picture from src/mycrab/clawd.py.
 
 Writes
   - preview/clawd-<mood>.png and preview/clawd-all.png (enlarged, LED look),
@@ -13,7 +13,7 @@ import struct
 import sys
 import zlib
 
-from quotacrab.clawd import PALETTE, SIZE, WORK_DOTS, WORK_MS, moods, with_work
+from mycrab.clawd import PALETTE, SIZE, WORK_DOTS, WORK_MS, moods, with_work
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS = [

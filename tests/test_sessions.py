@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from quotacrab.sessions import (
+from mycrab.sessions import (
     MalformedError,
     NightPage,
     OverviewPage,

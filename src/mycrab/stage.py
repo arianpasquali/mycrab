@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from quotacrab import clawd, font
+from mycrab import clawd, font
 
 WIDTH, HEIGHT = 52, 16
 TEXT_X, TEXT_W = 18, 34  # the text area, right of Clawd
