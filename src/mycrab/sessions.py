@@ -6,7 +6,6 @@ from enum import StrEnum
 
 MAX_SESSIONS = 5
 IDLE_AFTER_S = 300  # a session done for longer than this is idle
-PARTY_S = 30  # Clawd celebrates only this long after a session is done
 
 
 class State(StrEnum):
@@ -69,7 +68,6 @@ class SessionPage:
     session: Session
     state: State
     minutes: int
-    party: bool
 
 
 @dataclass(frozen=True)
@@ -90,9 +88,7 @@ def pages(sessions: SessionList, now: float) -> list[Page]:
     live = sessions.current(now)
     if not live:
         return [NightPage()]
-    session_pages = [
-        SessionPage(s, s.state_at(now), int(s.age(now)) // 60, s.age(now) <= PARTY_S) for s in live
-    ]
+    session_pages = [SessionPage(s, s.state_at(now), int(s.age(now)) // 60) for s in live]
     urgent: list[Page] = [p for p in session_pages if p.state.needs_you]
     others: list[Page] = [p for p in session_pages if not p.state.needs_you]
     overview = [OverviewPage(tuple(p.state for p in session_pages))] if len(live) > 1 else []
