@@ -99,6 +99,15 @@ On the clock's **Apps** tab, press **⚙** in the row of Claude Limits. The sett
 | Status page | Without current data | `hide` | `hide` removes the app from the rotation. `status` shows Clawd walking with your last known usage. |
 | Status page | Seconds | 6 | How long the status page stays. |
 
+## Keep Ulanzi's own firmware
+
+Without AWTRIX NG, a TC002 can show a simpler version: your sessions as full-screen Clawd scenes (see `preview/tc002-scenes.html`), without usage limits or settings. Tested with Ulanzi firmware V1.0.17_2.0.4.
+
+1. Run `python3 tools/ulanzi-bridge.py <clock-address>` on your computer and leave it running. It needs only Python 3.
+2. Install the mod as above, with `127.0.0.1:8787` as the clock address, and restart Claude Code.
+
+Clawd shares the rotation with your other custom apps and comes to the front once each time a session starts waiting for you. Session titles go to the clock over plain HTTP.
+
 ## When nothing shows up
 
 - Type `/clock-limits-status` in a Claude Code session. It shows the clock address, the last successful send, the last error and the limits Claude Code reports.
