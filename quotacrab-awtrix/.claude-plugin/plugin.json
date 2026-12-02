@@ -1,7 +1,7 @@
 {
   "name": "quotacrab-awtrix",
   "version": "0.3.0",
-  "description": "Sends your Claude plan usage and the state, project and title of each local Claude Code session to the Claude Limits app on an AWTRIX NG clock. Unofficial fan project, not affiliated with or endorsed by Anthropic.",
+  "description": "Sends your Claude plan usage and the state, project and title of each local Claude Code session to the Claude Limits app on an AWTRIX NG clock, or to the bridge for a TC002 with Ulanzi's own firmware. Unofficial fan project, not affiliated with or endorsed by Anthropic.",
   "author": {
     "name": "marcomarkl",
     "url": "https://github.com/marcomarkl"
@@ -11,7 +11,7 @@
     "clock_address": {
       "type": "string",
       "title": "Clock address",
-      "description": "IP address or hostname of your AWTRIX NG clock, e.g. 192.168.1.50 or awtrix.local. Nothing is sent while this is empty."
+      "description": "IP address or hostname of your AWTRIX NG clock, e.g. 192.168.1.50 or awtrix.local. With the bridge for Ulanzi's own firmware: 127.0.0.1:8787. Nothing is sent while this is empty."
     },
     "app_name": {
       "type": "string",

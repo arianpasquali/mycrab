@@ -4,7 +4,7 @@
     "name": "marcomarkl"
   },
   "metadata": {
-    "description": "Claude Limits: your Claude plan usage and your Claude Code sessions on an AWTRIX NG clock (Ulanzi TC002). Unofficial fan project, not affiliated with or endorsed by Anthropic."
+    "description": "Your Claude Code sessions and your Claude plan usage on a Ulanzi TC002 clock, with AWTRIX NG or (sessions only) Ulanzi's own firmware. Unofficial fan project, not affiliated with or endorsed by Anthropic."
   },
   "plugins": [
     {

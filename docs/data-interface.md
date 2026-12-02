@@ -39,6 +39,10 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 - `seq` is `sentAt` in milliseconds. The script ignores a list with a lower `seq` than the one it already has.
 - `validUntil` is 12 minutes after `sentAt`. The mod sends the list again every 5 minutes.
 
+## The bridge for Ulanzi's own firmware
+
+`tools/ulanzi-bridge.py` takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` only and ignores `limits`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=quotacrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=quotacrab` once.
+
 ## Limits on sending
 
 Every PATCH restarts the script on the clock. The mod therefore sends at most once every 10 seconds across all sessions, waits 30 seconds after a change in usage and 10 seconds after a change in a session's state, and takes along whatever else has changed. When a session ends, it sends right away.
