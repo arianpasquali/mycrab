@@ -1,8 +1,8 @@
 """Clawd's full-screen scenes. A scene draws one step of TICK_S seconds onto a Stage."""
 
-from mycrab import clawd, font
+from mycrab import activities, clawd, font
 from mycrab.sessions import OverviewPage, Page, SessionPage, State
-from mycrab.stage import TEXT_W, Pixels, Stage
+from mycrab.stage import TEXT_W, TEXT_X, Pixels, Stage
 
 TICK_S = 0.2
 MIN_STEPS = 30  # a page stays at least 6 seconds
@@ -11,6 +11,7 @@ SCROLL_HOLD = 8  # steps a line rests before and after it scrolls
 KNOCK_STEPS = 20  # steps of knocking before the title
 PARTY_STEPS = 24
 MAX_BRICKS = 18
+MAX_DOTS = 17
 
 ORANGE, YELLOW, GREEN, SKY, WHITE = 0xFF7A3C, 0xFFD030, 0x40E040, 0x40C8FF, 0xFFFFFF
 BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
@@ -52,7 +53,7 @@ def _session(stage: Stage, step: int, page: SessionPage) -> None:
             return
     match page.state:
         case State.WORK:
-            _work(stage, step, title, page.minutes)
+            _activity(stage, step, page)
         case State.WAIT:
             _knock(stage, step)
         case State.ASK:
@@ -99,6 +100,26 @@ def _work(stage: Stage, step: int, title: str, minutes: int) -> None:
         color = BRICK if (col + row) % 2 else BRICK_DARK
         stage.box(21 + col * 5 + row % 2, 13 - 3 * row, 4, 2, color)
     _scroll_text(stage, step, title)
+
+
+def _activity(stage: Stage, step: int, page: SessionPage) -> None:
+    """What Claude does right now; the hammer when there is no scene for it."""
+    title = page.session.title
+    scene = activities.SCENES.get(page.activity)
+    if scene is None:
+        _work(stage, step, title, page.minutes)
+    elif page.activity in activities.FULL_SCREEN:
+        scene(stage, page.activity_step)
+    else:
+        _minutes(stage, page.minutes)
+        scene(stage, page.activity_step)
+        _scroll_text(stage, step, title)
+
+
+def _minutes(stage: Stage, minutes: int) -> None:
+    """One dot per minute along the bottom."""
+    for i in range(min(MAX_DOTS, minutes + 1)):
+        stage.dot(TEXT_X + 2 * i, 15, BRICK)
 
 
 def _knock(stage: Stage, step: int) -> None:

@@ -47,11 +47,13 @@ def make_server(inbox: Inbox, port: int = PORT) -> http.server.ThreadingHTTPServ
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= MAX_BODY:
                     raise MalformedError("body size")
-                sessions = inbox.take(json.loads(self.rfile.read(size)))
+                body = json.loads(self.rfile.read(size))
+                sessions = inbox.take(body)
             except (ValueError, RecursionError):  # bad numbers, JSON, text encoding or content
                 self._answer(400)
                 return
-            log.info("received: %s", [str(s.state) for s in sessions.sessions])
+            if "sessions" in body:
+                log.info("received: %s", [str(s.state) for s in sessions.sessions])
             self._answer(200)
 
         def _answer(self, status: int) -> None:
