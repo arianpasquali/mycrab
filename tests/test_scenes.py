@@ -82,22 +82,22 @@ def working(seconds: float) -> Pixels:
     return scenes.draw(shown, 0)
 
 
-def test_one_brick_per_minute_and_a_house_per_full_wall() -> None:
-    def seen(minutes: int) -> tuple[int, int]:
+def test_one_brick_per_minute_and_the_top_row_stays_in_view() -> None:
+    def seen(minutes: int) -> int:
         pixels = working(60 * minutes + 30)
-        bricks = pixels.count(scenes.BRICK) + pixels.count(scenes.BRICK_DARK)
-        return bricks // 8, pixels.count(scenes.LAMP)
+        return (pixels.count(scenes.BRICK) + pixels.count(scenes.BRICK_DARK)) // 8
 
-    assert [seen(m) for m in (0, 1, 17)] == [(1, 0), (2, 0), (18, 0)]
-    assert [seen(m) for m in (18, 35, 36)] == [(1, 1), (18, 1), (1, 2)]
-    assert [seen(m)[1] for m in (90, 500)] == [5, 5]
+    assert [seen(m) for m in (0, 1, 23)] == [1, 2, 24]
+    # three full rows and the new one
+    assert [seen(m) for m in (24, 29, 30, 6000, 6005)] == [19, 24, 19, 19, 24]
 
 
-def test_a_full_wall_becomes_a_house_without_a_flash() -> None:
-    for full in (18, 36, 90, 108):
-        frames = [working(60 * full + step * scenes.TICK_S) for step in range(-5, 15)]
+def test_a_high_wall_slides_a_pixel_at_a_time_without_a_flash() -> None:
+    for start in (24, 30, 600):
+        frames = [working(60 * start + step * scenes.TICK_S) for step in range(-5, 15)]
         levels = [brightness(f) for f in frames]
         assert all(abs(a - b) < 0.05 for a, b in pairwise(levels))
+        assert 3 <= sum(a != b for a, b in pairwise(frames)) <= 5
 
 
 def test_every_glyph_is_three_by_five() -> None:

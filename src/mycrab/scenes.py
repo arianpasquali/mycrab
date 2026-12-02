@@ -11,15 +11,12 @@ TITLE_CHARS = 8  # letters that fit on a line beside Clawd; a title never moves
 TITLE_LINES = 2
 TAP_STEPS = 15  # steps between two taps of the hammer
 KNOCK_STEPS = 20  # steps of knocking before the title
-WALL_BRICKS = 18
-MAX_HOUSES = 5
-SINK_STEPS = 6  # steps a full wall takes to become a house
+ROW_BRICKS, WALL_ROWS = 6, 4
 
 ORANGE, YELLOW, GREEN, SKY, WHITE = 0xFF7A3C, 0xFFD030, 0x40E040, 0x40C8FF, 0xFFFFFF
 BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
 STEEL, CREAM, CLOUD, WOOD = 0xA0B0C0, 0xF0E0C0, 0x707880, 0x906040
 PUPIL, SIGN_INK, RIPPLE, STAR, SLEEP = 0x180A04, 0x904010, 0xA08020, 0x9090B0, 0xC8C8FF
-HILL, HOUSE, ROOF, LAMP = 0x284028, 0x703020, 0x502018, 0xC09828
 
 BIG_QUESTION = ["XX.", "..X", ".X.", "...", ".X."]
 MINI_EXCLAIM = ["XX", "XX", "XX", "..", "XX"]
@@ -99,32 +96,20 @@ def _work(stage: Stage, step: int, worked: float) -> None:
         stage.box(14, 5, 4, 2, STEEL)
     if swing == 10:
         stage.dots([(19, 8), (20, 10), (19, 12)], YELLOW)
-    _town(stage, worked)
+    _wall(stage, worked)
 
 
-def _town(stage: Stage, worked: float) -> None:
-    """One brick per minute; a full wall sinks and becomes a house on the hill."""
-    walls, newest = divmod(int(worked) // 60, WALL_BRICKS)
-    since = int((worked - 60 * WALL_BRICKS * walls) / TICK_S)  # steps since the last full wall
-    changing = walls > 0 and since < SINK_STEPS
-    for i in range(min(MAX_HOUSES, walls)):
-        rising = changing and i == walls - 1
-        _small_house(stage, 21 + 6 * i, SINK_STEPS - 1 - since if rising else 0)
-    if walls:
-        stage.box(20, 5, 32, 11, 0)  # the hill hides what is still below it
-        stage.box(20, 5, 32, 1, HILL)
-    for number in range(WALL_BRICKS if changing else newest + 1):
-        row, col = divmod(number, 6)
-        color = BRICK if (col + row) % 2 else BRICK_DARK
-        sunk = 2 * since if changing else 0
-        stage.box(21 + col * 5 + row % 2, 13 - 3 * row + sunk, 4, 2, color)
-
-
-def _small_house(stage: Stage, x: int, y: int) -> None:
-    stage.box(x, y + 2, 5, 3, HOUSE)
-    stage.box(x + 1, y + 1, 3, 1, ROOF)
-    stage.dot(x + 2, y, ROOF)
-    stage.dot(x + 1, y + 3, LAMP)
+def _wall(stage: Stage, worked: float) -> None:
+    """One brick per minute; a wall higher than the screen slides down for each new row."""
+    newest = int(worked) // 60
+    top = newest // ROW_BRICKS
+    down = 3 * max(0, top - WALL_ROWS + 1)
+    if down:  # a pixel per step, when the row begins
+        down -= max(0, 3 - int((worked - 60 * ROW_BRICKS * top) / TICK_S))
+    for row in range(max(0, top - WALL_ROWS), top + 1):
+        for col in range(newest % ROW_BRICKS + 1 if row == top else ROW_BRICKS):
+            color = BRICK if (col + row) % 2 else BRICK_DARK
+            stage.box(21 + col * 5 + row % 2, 13 - 3 * row + down, 4, 2, color)
 
 
 def _knock(stage: Stage, step: int) -> None:
