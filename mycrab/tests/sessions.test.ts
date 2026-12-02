@@ -3,7 +3,7 @@
 // `sessions` part of the PATCH (schema/sample.json, section sessions_variants).
 import { expect, mock, test } from 'claude-code/testing'
 import type { On, SessionRateLimit } from 'claude-code'
-import { asciiText, freeNumber, projectFull, sessionList, sessionTitle, shortId } from '../hooks/register'
+import { activityOf, asciiText, freeNumber, isLocalAddress, projectFull, sessionList, sessionTitle, shortId } from '../hooks/register'
 
 const OPTIONS = { clock_address: '10.0.0.9', app_name: 'ClaudeLimits' }
 const T0 = Date.parse('2026-11-28T20:00:00Z')
@@ -14,9 +14,9 @@ const CONTEXT = { window: 1_000_000 } as never
 const RESET = '2027-01-15T12:00:00.000Z'
 
 type Call = { url: string; body: any }
-type Setup = { store?: Record<string, unknown>; id?: () => string; root?: string; hosted?: boolean }
+type Setup = { chunks?: unknown[]; store?: Record<string, unknown>; id?: () => string; root?: string; hosted?: boolean }
 
-async function setup($: any, on: On, { store, id = () => SID, root = '/Users/x/Documents/home-garden', hosted = false }: Setup = {}) {
+async function setup($: any, on: On, { chunks = [], store, id = () => SID, root = '/Users/x/Documents/home-garden', hosted = false }: Setup = {}) {
   const clock = mock.clock(on, { now: T0 })
   // the plugin's store, kept here so the test can read it
   const data = new Map<string, unknown>(Object.entries(store ?? {}))
@@ -40,6 +40,7 @@ async function setup($: any, on: On, { store, id = () => SID, root = '/Users/x/D
   on('turn.start', () => ({ turnId: 't1' }) as never)
   on('turn.complete', () => ({ text: '' }) as never)
   on('turn.step', async function* (_, e: any) {
+    for (const chunk of chunks) yield chunk as never
     return { turnId: e.turnId, index: e.index, answer: "", toolUses: [] } as never
   })
   for (const name of ['PermissionRequest', 'PermissionDenied', 'PostToolUse', 'PostToolUseFailure', 'Notification', 'StopFailure', 'UserPromptSubmit', 'SessionStart'] as const)
@@ -372,4 +373,51 @@ test('freeNumber skips the numbers of alive sessions only', () => {
   expect(freeNumber([e('a', 1), e('b', 2, T0 - 4 * MIN)], T0, 'me')).toBe(2)
   expect(freeNumber([e('a', 1, T0, true)], T0, 'me')).toBe(1)
   expect(freeNumber([e('me', 1)], T0, 'me')).toBe(1)
+})
+
+const CHUNKS = [
+  { kind: 'thinking', index: 0, text: 'a secret thought' },
+  { kind: 'thinking', index: 0, text: 'another' },
+  { kind: 'tool', index: 1, id: 't', name: 'Read' },
+  { kind: 'input', index: 1, json: '{"file_path":"/secret"}' },
+]
+const activities = (calls: Call[]) => calls.filter(c => c.body.activity !== undefined).map(c => c.body.activity)
+
+test('the bridge hears each activity once and never the content', { options: { ...OPTIONS, clock_address: '127.0.0.1:8787' } }, async ($, on) => {
+  const { clock, calls } = await setup($, on, { chunks: CHUNKS })
+  await turnStart($)
+  await step($)
+  await step($, 'agent-1')
+  await clock.advance(10)
+  expect(activities(calls).map(a => a.kind)).toEqual(['other', 'think', 'read'])
+  expect(Object.keys(activities(calls)[0])).toEqual(['id', 'kind', 'at'])
+  expect(JSON.stringify(calls).includes('secret')).toBe(false)
+  await clock.advance(1_500)
+  expect(sessionsOf(calls).length).toBe(1)
+})
+
+test('the answer passes the hook unchanged', { options: { ...OPTIONS, clock_address: '127.0.0.1:8787' } }, async ($, on) => {
+  await setup($, on, { chunks: CHUNKS })
+  const seen: unknown[] = []
+  const stream = $.turn.step({ turnId: 't1', index: 1, model: 'test-model' } as never)
+  let item = await stream.next()
+  for (; item.done !== true; item = await stream.next()) seen.push(item.value)
+  expect(seen).toEqual(CHUNKS)
+  expect(item.value.turnId).toBe('t1')
+})
+
+test('a clock on the network gets no activity', { options: OPTIONS }, async ($, on) => {
+  const { clock, calls } = await setup($, on, { chunks: CHUNKS })
+  await turnStart($)
+  await step($)
+  await clock.advance(MIN)
+  expect(activities(calls)).toEqual([])
+})
+
+test('only this computer counts as local, and tools map to their scene', async () => {
+  expect(['127.0.0.1', '127.0.0.1:8787', 'localhost:1'].every(isLocalAddress)).toBe(true)
+  expect(['127.0.0.1.evil.com', 'localhost@10.0.0.9', '10.0.0.9', ''].some(isLocalAddress)).toBe(false)
+  const kinds = ['Read', 'Grep', 'Edit', 'Bash', 'WebSearch', 'Agent', 'mcp__x__y'].map(name => activityOf({ kind: 'tool', name }))
+  expect(kinds).toEqual(['read', 'search', 'edit', 'run', 'web', 'delegate', 'other'])
+  expect(activityOf({ kind: 'input' })).toBe(undefined)
 })

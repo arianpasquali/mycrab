@@ -45,11 +45,30 @@ const SESSIONS_VALID_S = 12 * 60
 const SESSIONS_HEARTBEAT_MS = 5 * 60_000
 const STATE_DEBOUNCE_MS = 10_000
 const THROTTLE_MS = 10_000
+// The bridge on this computer has no script to restart, so it can hear sooner.
+const LOCAL_PACE_MS = 1_000
 const END_TIMEOUT_MS = 900
 const MAX_SESSIONS = 5
 const RANK: Record<State, number> = { wait: 0, ask: 1, work: 2, fail: 3, done: 4 }
 // tools that put a question to the person instead of asking for a permission
 const QUESTION_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode'])
+
+// What Claude does right now, for the bridge only. A tool without an entry is 'other'.
+export type Activity = 'think' | 'read' | 'search' | 'edit' | 'run' | 'web' | 'delegate' | 'other'
+const TOOL_ACTIVITY = new Map<string, Activity>([
+  ['Read', 'read'],
+  ['Grep', 'search'],
+  ['Glob', 'search'],
+  ['Edit', 'edit'],
+  ['MultiEdit', 'edit'],
+  ['Write', 'edit'],
+  ['NotebookEdit', 'edit'],
+  ['Bash', 'run'],
+  ['WebFetch', 'web'],
+  ['WebSearch', 'web'],
+  ['Agent', 'delegate'],
+  ['Task', 'delegate'],
+])
 
 const seconds = (ms: number) => Math.floor(ms / 1000)
 const round1 = (n: number) => Math.round(n * 10) / 10
@@ -139,6 +158,16 @@ export function projectFull(root: string): string | undefined {
 
 export const sessionTitle = (title: unknown) => (typeof title === 'string' ? asciiText(title, 60) : undefined)
 
+export const isLocalAddress = (address: string) => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(address)
+
+// The activity a piece of the answer starts; undefined when it starts none. Reads the
+// kind and a tool's name only, never the text.
+export function activityOf(chunk: { kind: string; name?: string }): Activity | undefined {
+  if (chunk.kind === 'thinking') return 'think'
+  if (chunk.kind === 'text') return 'other'
+  return chunk.kind === 'tool' ? (TOOL_ACTIVITY.get(chunk.name ?? '') ?? 'other') : undefined
+}
+
 const alive = (e: SessionEntry, nowMs: number) => e.ended !== true && nowMs - e.seen <= SEEN_TTL_MS
 
 // The entries the clock shows: alive ones, waiting first, then working, then done, newest first.
@@ -199,6 +228,7 @@ type Ctx = {
   retried503: boolean
   lastAttempt: number
   isLocal?: boolean
+  activity?: Activity
   // the session's title, as the last UserPromptSubmit or SessionStart reported it
   title?: string
   stateDebounced: boolean
@@ -306,8 +336,9 @@ async function send($: EngineInterface, ctx: Ctx, opts: SendOptions = {}): Promi
     const nowS = seconds(nowMs)
     if (opts.immediate !== true) {
       const last = Number((await $.store.get(LAST_PATCH_KEY)) ?? 0)
-      if (nowMs - last < THROTTLE_MS) {
-        scheduleThrottled($, ctx, THROTTLE_MS - (nowMs - last))
+      const pause = isLocalAddress(ctx.address) ? LOCAL_PACE_MS : THROTTLE_MS
+      if (nowMs - last < pause) {
+        scheduleThrottled($, ctx, pause - (nowMs - last))
         return
       }
     }
@@ -411,7 +442,7 @@ function scheduleSend($: EngineInterface, ctx: Ctx): void {
 function scheduleStateSend($: EngineInterface, ctx: Ctx): void {
   if (ctx.stateDebounced) return
   ctx.stateDebounced = true
-  $.clock.after(STATE_DEBOUNCE_MS, () => {
+  $.clock.after(isLocalAddress(ctx.address) ? LOCAL_PACE_MS : STATE_DEBOUNCE_MS, () => {
     ctx.stateDebounced = false
     void send($, ctx)
   })
@@ -560,6 +591,24 @@ async function movedOn($: EngineInterface, ctx: Ctx): Promise<void> {
   if (isWaiting(ctx)) await setState($, ctx, 'work')
 }
 
+// Tells the bridge at once, next to the stream and not in it: the answer never waits for this.
+function setActivity($: EngineInterface, ctx: Ctx, activity: Activity | undefined): void {
+  if (activity === undefined || activity === ctx.activity || !isLocalAddress(ctx.address)) return
+  ctx.activity = activity
+  $.clock.after(0, () => void sendActivity($, ctx, activity))
+}
+
+async function sendActivity($: EngineInterface, ctx: Ctx, kind: Activity): Promise<void> {
+  try {
+    if (ctx.gen !== generation || !(await isLocalSession($, ctx))) return
+    const url = `http://${ctx.address}/api/v1/apps/${encodeURIComponent(ctx.app)}/data`
+    const activity = { id: shortId(await $.session.id()), kind, at: await $.clock.now() }
+    await fetchWithTimeout($, url, JSON.stringify({ activity }), END_TIMEOUT_MS)
+  } catch {
+    // Without it the clock shows the hammer.
+  }
+}
+
 async function recordMeasurement($: EngineInterface, ctx: Ctx, rateLimits: readonly SessionRateLimit[]): Promise<void> {
   try {
     const nowS = seconds(await $.clock.now())
@@ -698,12 +747,20 @@ export const register: Register = (on, options) => {
   // No hook on tool.call or tool.run: such a hook turns off running tools in the background.
   // So an approved tool still shows "waits" until it has run.
   on('turn.start', async ($, e, next) => {
-    if (main(e)) await setState($, ctx, 'work')
+    if (main(e)) {
+      await setState($, ctx, 'work')
+      setActivity($, ctx, 'other')
+    }
     return next(e)
   })
   on('turn.step', async function* ($, e, next) {
     if (main(e) && (ctx.pending.size > 0 || isWaiting(ctx))) await movedOn($, ctx)
-    return yield* next(e)
+    const stream = next(e)
+    for await (const chunk of stream) {
+      if (main(e)) setActivity($, ctx, activityOf(chunk))
+      yield chunk
+    }
+    return await stream.result
   })
   // These hooks only watch: whatever fails, the verdict beneath stands unchanged.
   on('classic.PermissionRequest', async ($, e, next) => (await opened($, ctx, e.tool_name, e.tool_input), next(e))).catch(($, e, next) =>
