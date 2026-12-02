@@ -124,7 +124,7 @@ def _parse_session(entry: object) -> Session:
     session_id = entry.get("id")
     if not isinstance(session_id, str):
         raise MalformedError("id must be text")
-    title = entry.get("title") or f"Claude {entry.get('nr', '')}"
+    title = entry.get("title") or ""
     if not isinstance(title, str):
         raise MalformedError("title must be text")
     return Session(session_id, state, _whole(entry.get("since"), "since"), _label(title))

@@ -7,7 +7,8 @@ from mycrab.stage import Pixels, Stage
 TICK_S = 0.2
 MIN_STEPS = 30  # a page stays at least 6 seconds
 READ_STEPS = 16  # steps a request's title stays
-TITLE_CHARS = 8  # whole letters that fit beside Clawd; a title never moves
+TITLE_CHARS = 8  # letters that fit on a line beside Clawd; a title never moves
+TITLE_LINES = 2
 TAP_STEPS = 15  # steps between two taps of the hammer
 KNOCK_STEPS = 20  # steps of knocking before the title
 PARTY_STEPS = 24
@@ -20,7 +21,7 @@ PUPIL, SIGN_INK, RIPPLE, STAR, SLEEP = 0x180A04, 0x904010, 0xA08020, 0x9090B0, 0
 
 BIG_QUESTION = ["XX.", "..X", ".X.", "...", ".X."]
 MINI_EXCLAIM = ["XX", "XX", "XX", "..", "XX"]
-REQUEST_WORD = {State.WAIT: "WAIT!", State.ASK: "ASK?"}
+SMALL_WORDS = frozenset(["A", "AN", "AND", "FOR", "IN", "OF", "ON", "THE", "TO", "WITH"])
 
 
 def page_steps(page: Page) -> int:
@@ -45,11 +46,11 @@ def _session(stage: Stage, step: int, page: SessionPage) -> None:
     if page.state.needs_you and title:
         step %= KNOCK_STEPS + READ_STEPS
         if step >= KNOCK_STEPS:
-            _request_title(stage, title, REQUEST_WORD[page.state])
+            _request_title(stage, title)
             return
     match page.state:
         case State.WORK:
-            _work(stage, step, title, page.minutes)
+            _work(stage, step, page.minutes)
         case State.WAIT:
             _knock(stage, step)
         case State.ASK:
@@ -62,17 +63,29 @@ def _session(stage: Stage, step: int, page: SessionPage) -> None:
             _fail(stage, step)
 
 
-def _title(stage: Stage, title: str) -> None:
-    stage.text(title[:TITLE_CHARS].rstrip(), 0, WHITE)
+def title_lines(title: str) -> list[str]:
+    """The first words that fit on the lines, without small words."""
+    words = title.split()
+    lines: list[str] = []
+    for word in [w for w in words if w not in SMALL_WORDS] or words:
+        joined = f"{lines[-1]} {word}" if lines else word
+        if lines and len(joined) <= TITLE_CHARS:
+            lines[-1] = joined
+        elif len(lines) < TITLE_LINES:
+            lines.append(word[:TITLE_CHARS])
+        else:
+            break
+    return lines
 
 
-def _request_title(stage: Stage, title: str, word: str) -> None:
+def _request_title(stage: Stage, title: str) -> None:
     stage.clawd(1, 2, "wide")
-    _title(stage, title)
-    stage.text(word, 8, YELLOW)
+    lines = title_lines(title)
+    for i, line in enumerate(lines):
+        stage.text(line, 7 * i + (3 if len(lines) > 1 else 7), WHITE)
 
 
-def _work(stage: Stage, step: int, title: str, minutes: int) -> None:
+def _work(stage: Stage, step: int, minutes: int) -> None:
     """Clawd builds a wall, one brick per minute."""
     stage.clawd(0, 2, "open" if step % MIN_STEPS else "blink")
     swing = step % TAP_STEPS
@@ -88,7 +101,6 @@ def _work(stage: Stage, step: int, title: str, minutes: int) -> None:
         row, col = divmod(number, 6)
         color = BRICK if (col + row) % 2 else BRICK_DARK
         stage.box(21 + col * 5 + row % 2, 13 - 3 * row, 4, 2, color)
-    _title(stage, title)
 
 
 def _knock(stage: Stage, step: int) -> None:

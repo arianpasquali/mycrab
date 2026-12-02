@@ -33,16 +33,16 @@ It shows your sessions only, not your usage limits, and has no settings page and
 
 | State | Scene |
 | --- | --- |
-| Working | Clawd taps a wall together, one brick per minute up to 18, under the start of the session's title |
-| Waiting for your permission | Clawd knocks on the glass beside a `!`, then the title and `WAIT!` follow |
-| Asking you something | Clawd holds up a `?` sign, then the title and `ASK?` follow |
+| Working | Clawd taps a wall together, one brick per minute up to 18 |
+| Waiting for your permission | Clawd knocks on the glass beside a `!`, then the start of the session's title follows |
+| Asking you something | Clawd holds up a `?` sign, then the start of the session's title follows |
 | Done | a finished house, with confetti in the first 30 seconds |
 | Idle (done for over 5 minutes) | Clawd rests beside the lit house |
 | Stopped by an error or by you | rain cloud, crossed eyes, fallen bricks |
 | No session | night, Clawd sleeps |
 | Two or more sessions | an extra page with one small Clawd per session, up to 5 |
 
-Clawd shares the rotation with your other custom apps. He comes to the front once each time a session starts waiting for you. A session without a title yet shows as `CLAUDE 1`, `CLAUDE 2` and so on. Open `preview/tc002-scenes.html` in a browser to see the scenes move.
+Clawd shares the rotation with your other custom apps. He comes to the front once each time a session starts waiting for you. A session without a title yet shows no title. Open `preview/tc002-scenes.html` in a browser to see the scenes move.
 
 ### Set it up
 
