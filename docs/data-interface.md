@@ -7,11 +7,36 @@ This page is for people who want to change the mod or the script, or feed the cl
 The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/data` and `Content-Type: application/json`. A body holds `limits`, `sessions` or both:
 
 ```json
-{ "limits": { "v": 1, "measuredAt": 1795893277, "sentAt": 1795893307, "validUntil": 1795894807,
-              "windows": { "seven_day": { "pct": 27, "resetsAt": 1796400000 } } },
-  "sessions": { "v": 1, "seq": 1795893307000, "sentAt": 1795893307, "validUntil": 1795894027,
-                "list": [ { "id": "k3x9qa", "nr": 1, "state": "wait", "since": 1795893300,
-                            "project": "home-garden", "title": "Plan the watering schedule" } ] } }
+{
+  "limits": {
+    "v": 1,
+    "measuredAt": 1795893277,
+    "sentAt": 1795893307,
+    "validUntil": 1795894807,
+    "windows": {
+      "seven_day": {
+        "pct": 27,
+        "resetsAt": 1796400000
+      }
+    }
+  },
+  "sessions": {
+    "v": 1,
+    "seq": 1795893307000,
+    "sentAt": 1795893307,
+    "validUntil": 1795894027,
+    "list": [
+      {
+        "id": "k3x9qa",
+        "nr": 1,
+        "state": "wait",
+        "since": 1795893300,
+        "project": "home-garden",
+        "title": "Plan the watering schedule"
+      }
+    ]
+  }
+}
 ```
 
 ## `limits`
