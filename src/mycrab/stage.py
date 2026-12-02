@@ -39,13 +39,13 @@ class Stage:
                 if ch != ".":
                     self.box(x + dx * scale, y + dy * scale, scale, scale, color)
 
-    def text(self, text: str, y: int, color: int, shift: int = 0) -> None:
-        """Text in the text area, moved left by `shift` pixels and clipped to the area."""
+    def text(self, text: str, y: int, color: int) -> None:
+        """Text in the text area, clipped to it."""
         for i, char in enumerate(text):
             for dy, row in enumerate(font.GLYPHS.get(char, ())):
                 for dx, bit in enumerate(row):
-                    x = font.GLYPH_STEP * i + dx - shift
-                    if bit == "#" and 0 <= x < TEXT_W:
+                    x = font.GLYPH_STEP * i + dx
+                    if bit == "#" and x < TEXT_W:
                         self.dot(TEXT_X + x, y + dy, color)
 
     def dim(self, factor: float) -> None:

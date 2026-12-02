@@ -33,14 +33,7 @@ It shows your sessions only, not your usage limits, and has no settings page and
 
 | State | Scene |
 | --- | --- |
-| Working (writing the answer, or any other tool) | Clawd hammers a wall together, one brick per minute up to 18, under the session's title |
-| Thinking | Clawd cooks up an idea: as a chef, or with a machine that fills a light bulb (full screen, no title) |
-| Reading a file | Clawd eats his way along a line of letters |
-| Searching files | a magnifying glass lights up the lines it passes |
-| Editing a file | code appears behind a pencil |
-| Running a command | output moves through a small terminal |
-| Looking something up online | a turning globe sends out a signal |
-| Handing work to subagents | little crabs hurry off with parcels |
+| Working | Clawd taps a wall together, one brick per minute up to 18, under the start of the session's title |
 | Waiting for your permission | Clawd knocks on the glass beside a `!`, then the title and `WAIT!` follow |
 | Asking you something | Clawd holds up a `?` sign, then the title and `ASK?` follow |
 | Done | a finished house, with confetti in the first 30 seconds |
@@ -49,9 +42,7 @@ It shows your sessions only, not your usage limits, and has no settings page and
 | No session | night, Clawd sleeps |
 | Two or more sessions | an extra page with one small Clawd per session, up to 5 |
 
-An activity stays for at least 3 seconds, so some short ones are skipped. Where the title shows, the dots below are minutes of work.
-
-Clawd shares the rotation with your other custom apps. He comes to the front once each time a session starts waiting for you. A session without a title yet shows as `CLAUDE 1`, `CLAUDE 2` and so on. Open `preview/tc002-scenes.html` and `preview/tc002-activities.html` in a browser to see the scenes move.
+Clawd shares the rotation with your other custom apps. He comes to the front once each time a session starts waiting for you. A session without a title yet shows as `CLAUDE 1`, `CLAUDE 2` and so on. Open `preview/tc002-scenes.html` in a browser to see the scenes move.
 
 ### Set it up
 
@@ -177,7 +168,7 @@ On the clock's **Apps** tab, press **⚙** in the row of Claude Limits. The sett
 
 ## Privacy
 
-The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. With the bridge, the mod also reports what Claude does (for example thinking or reading, never the content). The mod's data then stays on your computer, and the bridge sends only the finished pictures, session titles included. It contains percentages, times, and for each session its state, the name of its project folder and its title. It contains nothing that identifies your account, and the session IDs stay on your computer. Anyone on your network who can open the clock's web UI can read the project names and session titles there.
+The mod sends the data over plain HTTP in your local network, straight from your computer to the clock. With the bridge, the mod's data stays on your computer, and the bridge sends only the finished pictures, session titles included. It contains percentages, times, and for each session its state, the name of its project folder and its title. It contains nothing that identifies your account, and the session IDs stay on your computer. Anyone on your network who can open the clock's web UI can read the project names and session titles there.
 
 ## Update and remove
 

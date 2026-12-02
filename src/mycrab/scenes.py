@@ -1,17 +1,17 @@
 """Clawd's full-screen scenes. A scene draws one step of TICK_S seconds onto a Stage."""
 
-from mycrab import activities, clawd, font
+from mycrab import clawd
 from mycrab.sessions import OverviewPage, Page, SessionPage, State
-from mycrab.stage import TEXT_W, TEXT_X, Pixels, Stage
+from mycrab.stage import Pixels, Stage
 
 TICK_S = 0.2
 MIN_STEPS = 30  # a page stays at least 6 seconds
-SCROLL_PX = 3  # pixels per step
-SCROLL_HOLD = 8  # steps a line rests before and after it scrolls
+READ_STEPS = 16  # steps a request's title stays
+TITLE_CHARS = 8  # whole letters that fit beside Clawd; a title never moves
+TAP_STEPS = 15  # steps between two taps of the hammer
 KNOCK_STEPS = 20  # steps of knocking before the title
 PARTY_STEPS = 24
 MAX_BRICKS = 18
-MAX_DOTS = 17
 
 ORANGE, YELLOW, GREEN, SKY, WHITE = 0xFF7A3C, 0xFFD030, 0x40E040, 0x40C8FF, 0xFFFFFF
 BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
@@ -24,13 +24,9 @@ REQUEST_WORD = {State.WAIT: "WAIT!", State.ASK: "ASK?"}
 
 
 def page_steps(page: Page) -> int:
-    """Steps a page lasts: long enough to read its title once."""
-    if not isinstance(page, SessionPage):
-        return MIN_STEPS
-    read = _read_steps(page.session.title)
-    if page.state.needs_you:
-        return max(MIN_STEPS, KNOCK_STEPS + read)
-    return max(MIN_STEPS, read) if page.state is State.WORK else MIN_STEPS
+    """Steps a page lasts: long enough to see a request's title once."""
+    waiting = isinstance(page, SessionPage) and page.state.needs_you
+    return max(MIN_STEPS, KNOCK_STEPS + READ_STEPS) if waiting else MIN_STEPS
 
 
 def draw(page: Page, step: int) -> Pixels:
@@ -47,13 +43,13 @@ def draw(page: Page, step: int) -> Pixels:
 def _session(stage: Stage, step: int, page: SessionPage) -> None:
     title = page.session.title
     if page.state.needs_you and title:
-        step %= KNOCK_STEPS + _read_steps(title)
+        step %= KNOCK_STEPS + READ_STEPS
         if step >= KNOCK_STEPS:
-            _request_title(stage, step - KNOCK_STEPS, title, REQUEST_WORD[page.state])
+            _request_title(stage, title, REQUEST_WORD[page.state])
             return
     match page.state:
         case State.WORK:
-            _activity(stage, step, page)
+            _work(stage, step, title, page.minutes)
         case State.WAIT:
             _knock(stage, step)
         case State.ASK:
@@ -66,60 +62,33 @@ def _session(stage: Stage, step: int, page: SessionPage) -> None:
             _fail(stage, step)
 
 
-def _read_steps(title: str) -> int:
-    overflow = max(0, font.text_width(title) - TEXT_W)
-    return 2 * SCROLL_HOLD + -(-overflow // SCROLL_PX)
+def _title(stage: Stage, title: str) -> None:
+    stage.text(title[:TITLE_CHARS].rstrip(), 0, WHITE)
 
 
-def _scroll_text(stage: Stage, step: int, text: str) -> None:
-    overflow = max(0, font.text_width(text) - TEXT_W)
-    shift = min(overflow, max(0, step - SCROLL_HOLD) * SCROLL_PX)
-    stage.text(text, 0, WHITE, shift)
-
-
-def _request_title(stage: Stage, step: int, title: str, word: str) -> None:
+def _request_title(stage: Stage, title: str, word: str) -> None:
     stage.clawd(1, 2, "wide")
-    _scroll_text(stage, step, title)
+    _title(stage, title)
     stage.text(word, 8, YELLOW)
 
 
 def _work(stage: Stage, step: int, title: str, minutes: int) -> None:
     """Clawd builds a wall, one brick per minute."""
-    stage.clawd(0, 2, "open" if step % 30 else "blink")
-    swing = step % 6
-    if swing in (3, 4):
+    stage.clawd(0, 2, "open" if step % MIN_STEPS else "blink")
+    swing = step % TAP_STEPS
+    if swing in (10, 11):
         stage.dots([(14, 10), (15, 10)], CREAM)
         stage.box(16, 9, 2, 4, STEEL)
     else:
         stage.dots([(14, 9), (15, 8)], CREAM)
         stage.box(14, 5, 4, 2, STEEL)
-    if swing == 3:
+    if swing == 10:
         stage.dots([(19, 8), (20, 10), (19, 12)], YELLOW)
     for number in range(min(MAX_BRICKS, minutes + 1)):
         row, col = divmod(number, 6)
         color = BRICK if (col + row) % 2 else BRICK_DARK
         stage.box(21 + col * 5 + row % 2, 13 - 3 * row, 4, 2, color)
-    _scroll_text(stage, step, title)
-
-
-def _activity(stage: Stage, step: int, page: SessionPage) -> None:
-    """What Claude does right now; the hammer when there is no scene for it."""
-    title = page.session.title
-    scene = activities.SCENES.get(page.activity)
-    if scene is None:
-        _work(stage, step, title, page.minutes)
-    elif page.activity in activities.FULL_SCREEN:
-        scene(stage, page.activity_step)
-    else:
-        _minutes(stage, page.minutes)
-        scene(stage, page.activity_step)
-        _scroll_text(stage, step, title)
-
-
-def _minutes(stage: Stage, minutes: int) -> None:
-    """One dot per minute along the bottom."""
-    for i in range(min(MAX_DOTS, minutes + 1)):
-        stage.dot(TEXT_X + 2 * i, 15, BRICK)
+    _title(stage, title)
 
 
 def _knock(stage: Stage, step: int) -> None:
