@@ -10,7 +10,7 @@ LONG_TITLE = "FIX THE LOGIN PAGE (PART 2)"
 
 
 def page(state: State, title: str = "", minutes: int = 30) -> SessionPage:
-    return SessionPage(Session("abc123", state, 0, title), state, minutes)
+    return SessionPage(Session("abc123", state, 0, title), state, 60.0 * minutes)
 
 
 ALL_PAGES: list[Page] = [
@@ -77,12 +77,27 @@ def test_text_fits_beside_clawd() -> None:
     assert TEXT_X + font.GLYPH_STEP * scenes.TITLE_CHARS - 1 <= WIDTH
 
 
-def test_one_brick_per_minute_up_to_the_limit() -> None:
-    def bricks(minutes: int) -> int:
-        pixels = scenes.draw(page(State.WORK, minutes=minutes), 0)
-        return sum(p in (scenes.BRICK, scenes.BRICK_DARK) for p in pixels) // 8
+def working(seconds: float) -> Pixels:
+    shown = SessionPage(Session("abc123", State.WORK, 0, ""), State.WORK, seconds)
+    return scenes.draw(shown, 0)
 
-    assert [bricks(m) for m in (0, 1, 17, 18, 500)] == [1, 2, 18, 18, 18]
+
+def test_one_brick_per_minute_and_a_house_per_full_wall() -> None:
+    def seen(minutes: int) -> tuple[int, int]:
+        pixels = working(60 * minutes + 30)
+        bricks = pixels.count(scenes.BRICK) + pixels.count(scenes.BRICK_DARK)
+        return bricks // 8, pixels.count(scenes.LAMP)
+
+    assert [seen(m) for m in (0, 1, 17)] == [(1, 0), (2, 0), (18, 0)]
+    assert [seen(m) for m in (18, 35, 36)] == [(1, 1), (18, 1), (1, 2)]
+    assert [seen(m)[1] for m in (90, 500)] == [5, 5]
+
+
+def test_a_full_wall_becomes_a_house_without_a_flash() -> None:
+    for full in (18, 36, 90, 108):
+        frames = [working(60 * full + step * scenes.TICK_S) for step in range(-5, 15)]
+        levels = [brightness(f) for f in frames]
+        assert all(abs(a - b) < 0.05 for a, b in pairwise(levels))
 
 
 def test_every_glyph_is_three_by_five() -> None:

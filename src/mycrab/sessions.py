@@ -1,7 +1,7 @@
 """The sessions the mod reports: parsing (a trust boundary) and what to show for them."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 MAX_SESSIONS = 5
@@ -31,9 +31,24 @@ class Session:
     state: State
     since: int
     title: str
+    worked: int = 0  # seconds of work in this turn before `since`
 
     def age(self, now: float) -> float:
         return max(0.0, now - self.since)
+
+    def after(self, before: "Session | None") -> "Session":
+        """This session with the work it did before it had to wait for the person."""
+        if before is None:
+            return self
+        if (self.state, self.since) == (before.state, before.since):
+            return replace(self, worked=before.worked)
+        resumes = self.state is State.WORK and before.state.needs_you
+        if not (resumes or self.state.needs_you):
+            return self  # a new turn, or the end of one
+        if before.state is not State.WORK and not before.state.needs_you:
+            return self  # the turn's work was not seen
+        more = max(0, self.since - before.since) if before.state is State.WORK else 0
+        return replace(self, worked=before.worked + more)
 
     def state_at(self, now: float) -> State:
         idle = self.state is State.DONE and self.age(now) > IDLE_AFTER_S
@@ -60,14 +75,17 @@ class SessionList:
         if "sessions" not in body:
             return self  # only limits, which this version does not show
         new = parse_sessions(body["sessions"])
-        return new if new.seq >= self.seq else self
+        if new.seq < self.seq:
+            return self
+        known = {s.id: s for s in self.sessions}
+        return replace(new, sessions=tuple(s.after(known.get(s.id)) for s in new.sessions))
 
 
 @dataclass(frozen=True)
 class SessionPage:
     session: Session
     state: State
-    minutes: int
+    worked: float  # seconds in this turn
 
 
 @dataclass(frozen=True)
@@ -88,7 +106,7 @@ def pages(sessions: SessionList, now: float) -> list[Page]:
     live = sessions.current(now)
     if not live:
         return [NightPage()]
-    session_pages = [SessionPage(s, s.state_at(now), int(s.age(now)) // 60) for s in live]
+    session_pages = [SessionPage(s, s.state_at(now), s.worked + s.age(now)) for s in live]
     urgent: list[Page] = [p for p in session_pages if p.state.needs_you]
     others: list[Page] = [p for p in session_pages if not p.state.needs_you]
     overview = [OverviewPage(tuple(p.state for p in session_pages))] if len(live) > 1 else []
