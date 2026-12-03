@@ -130,9 +130,10 @@ type Page = SessionPage | OverviewPage | NightPage | WeekPage
 
 
 def pages(sessions: SessionList, now: float) -> list[Page]:
-    """The pages to show now, never empty: waiting sessions, the overview, the others, the week.
+    """The pages to show now, never empty: waiting sessions, the overview, the week.
 
-    The week, when known, stands in for all idle sessions.
+    A session alone has its own page instead of the overview. The week, when known, stands in
+    for idle sessions.
     """
     live = sessions.current(now)
     week = sessions.week
@@ -144,15 +145,14 @@ def pages(sessions: SessionList, now: float) -> list[Page]:
     session_pages = [SessionPage(s, s.state_at(now), s.worked + s.age(now)) for s in live]
     states = tuple(p.state for p in session_pages)
     urgent: list[Page] = [p for p in session_pages if p.state.needs_you]
-    others: list[Page] = [p for p in session_pages if not p.state.needs_you]
-    overview = [OverviewPage(states)] if len(live) > 1 else []
+    alone: list[Page] = [p for p in session_pages if not p.state.needs_you]
+    rest = [OverviewPage(states)] if len(live) > 1 else alone
     if week is None or State.IDLE not in states or not week.current(now):
-        return [*urgent, *overview, *others]
+        return [*urgent, *rest]
     week_page = WeekPage(week.used, week.passed(now))
     if set(states) == {State.IDLE}:
         return [week_page]
-    active = [p for p in others if not (isinstance(p, SessionPage) and p.state is State.IDLE)]
-    return [*urgent, *overview, *active, week_page]
+    return [*urgent, *rest, week_page]
 
 
 def parse_week(value: object) -> Week | None:

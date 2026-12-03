@@ -33,18 +33,16 @@ def test_no_or_expired_sessions_show_the_night_page() -> None:
     assert pages(taken(entry()), NOW + 61) == [NightPage()]
 
 
-def test_waiting_session_first_then_overview_then_the_others() -> None:
+def test_waiting_session_first_then_only_the_overview() -> None:
     work, wait, overview = (
         entry("work", age=750, title="Fix login page", project="secret"),
         entry("wait", nr=2, project="secret"),
         OverviewPage((State.WORK, State.WAIT)),
     )
-    first, second, third = pages(taken(work, wait), NOW)
+    first, second = pages(taken(work, wait), NOW)
     assert isinstance(first, SessionPage)
-    assert isinstance(third, SessionPage)
     assert (first.state, first.session.title) == (State.WAIT, "")  # never the folder or a number
     assert second == overview
-    assert (third.session.title, int(third.worked) // 60) == ("FIX LOGIN PAGE", 12)
 
 
 @pytest.mark.parametrize(("age", "state"), [(10, State.DONE), (300, State.DONE), (400, State.IDLE)])
@@ -110,8 +108,9 @@ def test_the_week_stands_in_for_the_idle_sessions() -> None:
         assert abs(shown.passed - 5 / 7) < 0.001
     for state in ("work", "wait", "ask", "fail", "done"):
         mixed = pages(taken(entry(state), idle, idle).updated(limits()), NOW)
-        kinds = sorted(type(p).__name__ for p in mixed)
-        assert kinds == ["OverviewPage", "SessionPage", "WeekPage"]
+        kinds = [type(p).__name__ for p in mixed]
+        urgent = ["SessionPage"] if State(state).needs_you else []
+        assert kinds == [*urgent, "OverviewPage", "WeekPage"]
         alone = pages(taken(entry(state)).updated(limits()), NOW)
         assert not any(isinstance(p, WeekPage) for p in alone)
 
