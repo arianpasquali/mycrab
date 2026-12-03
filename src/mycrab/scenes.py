@@ -20,7 +20,7 @@ BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
 STEEL, CREAM, CLOUD, WOOD = 0xA0B0C0, 0xF0E0C0, 0x707880, 0x906040
 PUPIL, SIGN_INK, RIPPLE, STAR, SLEEP = 0x180A04, 0x904010, 0xA08020, 0x9090B0, 0xC8C8FF
 
-ON_PACE, TOO_FAST, UNUSED = 0x40A050, 0xE03030, 0x383028
+ON_PACE, TOO_FAST, UNUSED = 0xC8B890, 0xE03030, 0x383028
 
 BIG_QUESTION = ["XX.", "..X", ".X.", "...", ".X."]
 PERCENT = ["XX..X", "XX.X.", "..X..", ".X.XX", "X..XX"]
@@ -184,7 +184,7 @@ def _night(stage: Stage, step: int) -> None:
 
 
 def _week(stage: Stage, step: int, page: WeekPage) -> None:
-    """Clawd stands on today. Green is used up to today, red is used ahead of it."""
+    """Clawd stands on today. Cream is used up to today, red is used ahead of it."""
     used = page.used / 100
     eyes = "closed" if used >= 1 or page.asleep else "open" if used > page.passed else "caret"
     middle = min(WIDTH - 6, max(6, round(BAR_X + BAR_W * page.passed)))
