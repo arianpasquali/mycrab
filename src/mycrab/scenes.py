@@ -5,19 +5,21 @@ from mycrab.sessions import OverviewPage, Page, SessionPage, State, WeekPage
 from mycrab.stage import WIDTH, Pixels, Stage
 
 TICK_S = 0.2
-MIN_STEPS = 30  # a page stays at least 6 seconds
+PAGE_STEPS = 100  # a page stays 20 seconds
+BLINK_STEPS = 25  # steps between two blinks
 READ_STEPS = 16  # steps a request's title stays
 TITLE_CHARS = 8  # letters that fit on a line beside Clawd; a title never moves
 TITLE_LINES = 2
 TAP_STEPS = 15  # steps between two taps of the hammer
 KNOCK_STEPS = 20  # steps of knocking before the title
 ROW_BRICKS, WALL_ROWS = 6, 4
+HOLE = frozenset([(1, 2), (2, 2), (2, 3), (3, 1), (3, 2), (3, 3), (3, 4)])  # row, column
 NIGHT_LIGHT = 0.55
 BAR_X, BAR_W, DAY_W = 2, 48, 7  # seven days of 6 pixels and a gap
 
 ORANGE, YELLOW, GREEN, SKY, WHITE = 0xFF7A3C, 0xFFD030, 0x40E040, 0x40C8FF, 0xFFFFFF
 BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
-STEEL, CREAM, CLOUD, WOOD = 0xA0B0C0, 0xF0E0C0, 0x707880, 0x906040
+STEEL, CREAM, WOOD = 0xA0B0C0, 0xF0E0C0, 0x906040
 PUPIL, SIGN_INK, RIPPLE, STAR, SLEEP = 0x180A04, 0x904010, 0xA08020, 0x9090B0, 0xC8C8FF
 
 ON_PACE, TOO_FAST, UNUSED = 0xC8B890, 0xE03030, 0x383028
@@ -29,9 +31,9 @@ SMALL_WORDS = frozenset(["A", "AN", "AND", "FOR", "IN", "OF", "ON", "THE", "TO",
 
 
 def page_steps(page: Page) -> int:
-    """Steps a page lasts: long enough to see a request's title once."""
+    """Steps a page lasts: a request only until its title was seen once."""
     waiting = isinstance(page, SessionPage) and page.state.needs_you
-    return max(MIN_STEPS, KNOCK_STEPS + READ_STEPS) if waiting else MIN_STEPS
+    return KNOCK_STEPS + READ_STEPS if waiting else PAGE_STEPS
 
 
 def draw(page: Page, step: int) -> Pixels:
@@ -93,7 +95,7 @@ def _request_title(stage: Stage, title: str) -> None:
 
 def _work(stage: Stage, step: int, worked: float) -> None:
     """Clawd builds a wall, one brick per minute."""
-    stage.clawd(0, 2, "open" if step % MIN_STEPS else "blink")
+    stage.clawd(0, 2, "open" if step % BLINK_STEPS else "blink")
     swing = step % TAP_STEPS
     if swing in (10, 11):
         stage.dots([(14, 10), (15, 10)], CREAM)
@@ -155,18 +157,18 @@ def _done(stage: Stage) -> None:
 
 def _idle(stage: Stage, step: int) -> None:
     _house(stage, 32, lit=True)
-    stage.clawd(12, 2, "caret" if step % 25 else "blink")
+    stage.clawd(12, 2, "caret" if step % BLINK_STEPS else "blink")
 
 
 def _fail(stage: Stage, step: int) -> None:
-    """A rain cloud and fallen bricks."""
-    stage.clawd(4, 2, "cross")
-    stage.box(3, 1, 10, 3, CLOUD)
-    stage.box(5, 0, 5, 1, CLOUD)
-    for i in range(3):
-        stage.dot(1 + 7 * i, 4 + (step // 3 + 4 * i) % 11, SKY)
-    for x, y in ((22, 14), (27, 13), (33, 14), (40, 14), (29, 11), (46, 13)):
-        stage.box(x, y, 4, 2, BRICK_DARK if x % 2 else BRICK)
+    """The wall has a hole, and Clawd sweats."""
+    stage.clawd(0, 2, "cross")
+    for row in range(WALL_ROWS):
+        for col in range(ROW_BRICKS):
+            if (row, col) not in HOLE:
+                color = BRICK if (col + row) % 2 else BRICK_DARK
+                stage.box(21 + col * 5 + row % 2, 13 - 3 * row, 4, 2, color)
+    stage.dot(16, 2 + step % 20, SKY)
 
 
 def _night(stage: Stage, step: int) -> None:
@@ -188,7 +190,7 @@ def _week(stage: Stage, step: int, page: WeekPage) -> None:
     used = page.used / 100
     eyes = "closed" if used >= 1 or page.asleep else "open" if used > page.passed else "caret"
     middle = min(WIDTH - 6, max(6, round(BAR_X + BAR_W * page.passed)))
-    stage.clawd(middle - 8, -1, eyes if page.asleep or step % MIN_STEPS else "blink")
+    stage.clawd(middle - 8, -1, eyes if page.asleep or step % BLINK_STEPS else "blink")
     digits = str(min(100, round(page.used)))
     number_w = font.GLYPH_STEP * len(digits)
     left = WIDTH - 1 - number_w - len(PERCENT[0]) if page.passed <= 0.5 else 1
@@ -238,7 +240,7 @@ def _mini(stage: Stage, x: int, state: State, step: int) -> None:
         stage.dots([(x + 2, y + 1), (x + 5, y + 1)], 0)
     match state:
         case State.FAIL:
-            stage.box(x + 2, y - 4, 4, 2, CLOUD)
+            stage.box(x + 3, y - 4, 2, 3, SKY)
         case State.WAIT:
             stage.glyph(x + 3, 0, MINI_EXCLAIM, YELLOW)
         case State.ASK:
