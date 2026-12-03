@@ -3,6 +3,8 @@ from typing import Any
 import pytest
 
 from mycrab.sessions import (
+    WEEK_EVERY_S,
+    WEEK_SHOWN_S,
     MalformedError,
     NightPage,
     OverviewPage,
@@ -99,27 +101,28 @@ def limits(**window: object) -> dict[str, Any]:
     return {"limits": {"v": 1, "validUntil": NOW + 1500, "windows": {"seven_day": week}}}
 
 
-def test_the_week_stands_in_for_the_idle_sessions() -> None:
-    idle = entry("done", age=400)
-    for sessions in (taken(idle), taken(idle, idle, idle)):
-        (shown,) = pages(sessions.updated(limits()), NOW)
-        assert isinstance(shown, WeekPage)
-        assert shown.used == 26
-        assert abs(shown.passed - 5 / 7) < 0.001
+def test_the_week_shows_now_and_then_when_all_sessions_are_idle() -> None:
+    turn = NOW - NOW % WEEK_EVERY_S + WEEK_EVERY_S
+    idle = {"id": "abc123", "state": "done", "since": turn - 400}
+    for items in ([idle], [idle, idle, idle]):
+        sessions = SessionList().updated(body(*items, valid=9999) | limits())
+        for at in (turn, turn + WEEK_SHOWN_S - 1, turn + WEEK_EVERY_S):
+            (shown,) = pages(sessions, at)
+            assert isinstance(shown, WeekPage)
+            assert shown.used == 26
+        for at in (turn - 1, turn + WEEK_SHOWN_S, turn + WEEK_EVERY_S - 1):
+            assert not any(isinstance(p, WeekPage) for p in pages(sessions, at))
     for state in ("work", "wait", "ask", "fail", "done"):
-        mixed = pages(taken(entry(state), idle, idle).updated(limits()), NOW)
-        kinds = [type(p).__name__ for p in mixed]
-        urgent = ["SessionPage"] if State(state).needs_you else []
-        assert kinds == [*urgent, "OverviewPage", "WeekPage"]
-        alone = pages(taken(entry(state)).updated(limits()), NOW)
-        assert not any(isinstance(p, WeekPage) for p in alone)
+        other = {"id": "def456", "state": state, "since": turn}
+        mixed = SessionList().updated(body(other, idle, valid=9999) | limits())
+        assert not any(isinstance(p, WeekPage) for p in pages(mixed, turn))
 
 
 def test_the_week_hides_after_its_reset_and_when_it_is_old() -> None:
     idle = SessionList().updated(body(entry("done", age=400), valid=9999))
     for sessions, age in (
         (idle.updated(limits(resetsAt=NOW + 10)), 11),
-        (idle.updated(limits()), 1501),
+        (idle.updated(limits()), 1800),  # the week's turn,
     ):
         (shown,) = pages(sessions, NOW + age)
         assert isinstance(shown, SessionPage)

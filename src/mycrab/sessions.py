@@ -7,6 +7,7 @@ from enum import StrEnum
 MAX_SESSIONS = 5
 IDLE_AFTER_S = 300  # a session done for longer than this is idle
 WEEK_S = 7 * 24 * 3600
+WEEK_EVERY_S, WEEK_SHOWN_S = 600, 20  # when all sessions are idle
 MAX_TIME = 2**40  # later times are not real
 
 
@@ -130,10 +131,10 @@ type Page = SessionPage | OverviewPage | NightPage | WeekPage
 
 
 def pages(sessions: SessionList, now: float) -> list[Page]:
-    """The pages to show now, never empty: waiting sessions, the overview, the week.
+    """The pages to show now, never empty: waiting sessions, then the overview.
 
-    A session alone has its own page instead of the overview. The week, when known, stands in
-    for idle sessions.
+    A session alone has its own page instead of the overview. When all sessions are idle, the
+    week takes over for a moment now and then.
     """
     live = sessions.current(now)
     week = sessions.week
@@ -147,12 +148,10 @@ def pages(sessions: SessionList, now: float) -> list[Page]:
     urgent: list[Page] = [p for p in session_pages if p.state.needs_you]
     alone: list[Page] = [p for p in session_pages if not p.state.needs_you]
     rest = [OverviewPage(states)] if len(live) > 1 else alone
-    if week is None or State.IDLE not in states or not week.current(now):
-        return [*urgent, *rest]
-    week_page = WeekPage(week.used, week.passed(now))
-    if set(states) == {State.IDLE}:
-        return [week_page]
-    return [*urgent, *rest, week_page]
+    week_turn = set(states) == {State.IDLE} and now % WEEK_EVERY_S < WEEK_SHOWN_S
+    if week is not None and week_turn and week.current(now):
+        return [WeekPage(week.used, week.passed(now))]
+    return [*urgent, *rest]
 
 
 def parse_week(value: object) -> Week | None:
