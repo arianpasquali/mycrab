@@ -6,6 +6,8 @@ from enum import StrEnum
 
 MAX_SESSIONS = 5
 IDLE_AFTER_S = 300  # a session done for longer than this is idle
+WEEK_S = 7 * 24 * 3600
+MAX_TIME = 2**40  # later times are not real
 
 
 class State(StrEnum):
@@ -56,10 +58,27 @@ class Session:
 
 
 @dataclass(frozen=True)
+class Week:
+    """How much of the weekly limit is used."""
+
+    used: float  # percent, can go above 100
+    resets_at: int
+    valid_until: int
+
+    def current(self, now: float) -> bool:
+        return now < min(self.resets_at, self.valid_until)
+
+    def passed(self, now: float) -> float:
+        """The part of the week that has passed, from 0 to 1."""
+        return min(1.0, max(0.0, 1 - (self.resets_at - now) / WEEK_S))
+
+
+@dataclass(frozen=True)
 class SessionList:
     seq: int = 0
     valid_until: int = 0
     sessions: tuple[Session, ...] = ()
+    week: Week | None = None
 
     def current(self, now: float) -> tuple[Session, ...]:
         return self.sessions if self.valid_until > now else ()
@@ -72,13 +91,15 @@ class SessionList:
         """The list after a request body. A list older than this one changes nothing."""
         if not isinstance(body, dict):
             raise MalformedError("body must be an object")
+        week = parse_week(body["limits"]) if "limits" in body else self.week
         if "sessions" not in body:
-            return self  # only limits, which this version does not show
+            return replace(self, week=week)
         new = parse_sessions(body["sessions"])
         if new.seq < self.seq:
-            return self
+            return replace(self, week=week)
         known = {s.id: s for s in self.sessions}
-        return replace(new, sessions=tuple(s.after(known.get(s.id)) for s in new.sessions))
+        carried = tuple(s.after(known.get(s.id)) for s in new.sessions)
+        return replace(new, sessions=carried, week=week)
 
 
 @dataclass(frozen=True)
@@ -98,19 +119,60 @@ class NightPage:
     """No session is reporting."""
 
 
-type Page = SessionPage | OverviewPage | NightPage
+@dataclass(frozen=True)
+class WeekPage:
+    used: float  # percent
+    passed: float  # the part of the week, from 0 to 1
+    asleep: bool = False  # no session is reporting
+
+
+type Page = SessionPage | OverviewPage | NightPage | WeekPage
 
 
 def pages(sessions: SessionList, now: float) -> list[Page]:
-    """The pages to show now, never empty: waiting sessions, the overview, the others."""
+    """The pages to show now, never empty: waiting sessions, the overview, the others, the week.
+
+    The week, when known, stands in for all idle sessions.
+    """
     live = sessions.current(now)
+    week = sessions.week
     if not live:
-        return [NightPage()]
+        # without a session no newer value comes, so the last one stays until the reset
+        if week is None or now >= week.resets_at:
+            return [NightPage()]
+        return [WeekPage(week.used, week.passed(now), asleep=True)]
     session_pages = [SessionPage(s, s.state_at(now), s.worked + s.age(now)) for s in live]
+    states = tuple(p.state for p in session_pages)
     urgent: list[Page] = [p for p in session_pages if p.state.needs_you]
     others: list[Page] = [p for p in session_pages if not p.state.needs_you]
-    overview = [OverviewPage(tuple(p.state for p in session_pages))] if len(live) > 1 else []
-    return [*urgent, *overview, *others]
+    overview = [OverviewPage(states)] if len(live) > 1 else []
+    if week is None or State.IDLE not in states or not week.current(now):
+        return [*urgent, *overview, *others]
+    week_page = WeekPage(week.used, week.passed(now))
+    if set(states) == {State.IDLE}:
+        return [week_page]
+    active = [p for p in others if not (isinstance(p, SessionPage) and p.state is State.IDLE)]
+    return [*urgent, *overview, *active, week_page]
+
+
+def parse_week(value: object) -> Week | None:
+    """The weekly limit, if the request has one with a reset time."""
+    if not isinstance(value, dict) or not isinstance(value.get("windows"), dict):
+        raise MalformedError("limits must have windows")
+    window = value["windows"].get("seven_day")
+    if window is None:
+        return None
+    if not isinstance(window, dict):
+        raise MalformedError("window must be an object")
+    used = window.get("pct")
+    if not isinstance(used, int | float) or isinstance(used, bool) or not 0 <= used <= 1000:
+        raise MalformedError("pct must be a percentage")
+    if window.get("resetsAt") is None:
+        return None
+    resets_at = _whole(window["resetsAt"], "resetsAt")
+    if abs(resets_at) > MAX_TIME:
+        raise MalformedError("resetsAt is not a time")
+    return Week(float(used), resets_at, _whole(value.get("validUntil"), "validUntil"))
 
 
 def parse_sessions(value: object) -> SessionList:

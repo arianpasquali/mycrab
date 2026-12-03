@@ -9,6 +9,7 @@ from mycrab.sessions import (
     SessionList,
     SessionPage,
     State,
+    WeekPage,
     pages,
 )
 
@@ -91,8 +92,72 @@ def test_a_new_request_has_a_new_key_until_it_expires() -> None:
 
 def test_an_older_list_changes_nothing() -> None:
     newer = SessionList().updated(body(entry("ask"), seq=5))
-    assert newer.updated(body(seq=4)) is newer
-    assert newer.updated({"limits": {}}) is newer
+    assert newer.updated(body(seq=4)) == newer
+    assert newer.updated(body(seq=4) | limits()).week is not None
+
+
+def limits(**window: object) -> dict[str, Any]:
+    week = {"pct": 26, "resetsAt": NOW + 2 * 86_400, **window}
+    return {"limits": {"v": 1, "validUntil": NOW + 1500, "windows": {"seven_day": week}}}
+
+
+def test_the_week_stands_in_for_the_idle_sessions() -> None:
+    idle = entry("done", age=400)
+    for sessions in (taken(idle), taken(idle, idle, idle)):
+        (shown,) = pages(sessions.updated(limits()), NOW)
+        assert isinstance(shown, WeekPage)
+        assert shown.used == 26
+        assert abs(shown.passed - 5 / 7) < 0.001
+    for state in ("work", "wait", "ask", "fail", "done"):
+        mixed = pages(taken(entry(state), idle, idle).updated(limits()), NOW)
+        kinds = sorted(type(p).__name__ for p in mixed)
+        assert kinds == ["OverviewPage", "SessionPage", "WeekPage"]
+        alone = pages(taken(entry(state)).updated(limits()), NOW)
+        assert not any(isinstance(p, WeekPage) for p in alone)
+
+
+def test_the_week_hides_after_its_reset_and_when_it_is_old() -> None:
+    idle = SessionList().updated(body(entry("done", age=400), valid=9999))
+    for sessions, age in (
+        (idle.updated(limits(resetsAt=NOW + 10)), 11),
+        (idle.updated(limits()), 1501),
+    ):
+        (shown,) = pages(sessions, NOW + age)
+        assert isinstance(shown, SessionPage)
+        assert shown.state is State.IDLE
+    assert SessionList().updated(limits(resetsAt=None)).week is None
+
+
+def test_without_sessions_the_last_week_stays_until_its_reset() -> None:
+    sessions = SessionList().updated(limits())
+    for age in (0, 86_400):  # also when the value is old: no session can bring a newer one
+        (shown,) = pages(sessions, NOW + age)
+        assert isinstance(shown, WeekPage)
+        assert shown.asleep
+    assert pages(sessions, NOW + 2 * 86_400) == [NightPage()]
+
+
+def test_a_list_without_limits_keeps_the_week() -> None:
+    assert SessionList().updated(limits()).updated(body(entry())).week is not None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"limits": {}},
+        {"limits": {"windows": {"seven_day": 5}}},
+        limits(pct="26"),
+        limits(pct=True),
+        limits(pct=-1),
+        limits(pct=float("nan")),
+        limits(pct=float("inf")),
+        limits(resetsAt="soon"),
+        limits(resetsAt=10**400),
+    ],
+)
+def test_malformed_limits_are_rejected(bad: object) -> None:
+    with pytest.raises(MalformedError):
+        SessionList().updated(bad)
 
 
 def test_at_most_five_sessions() -> None:

@@ -1,8 +1,8 @@
 """Clawd's full-screen scenes. A scene draws one step of TICK_S seconds onto a Stage."""
 
-from mycrab import clawd
-from mycrab.sessions import OverviewPage, Page, SessionPage, State
-from mycrab.stage import Pixels, Stage
+from mycrab import clawd, font
+from mycrab.sessions import OverviewPage, Page, SessionPage, State, WeekPage
+from mycrab.stage import WIDTH, Pixels, Stage
 
 TICK_S = 0.2
 MIN_STEPS = 30  # a page stays at least 6 seconds
@@ -12,13 +12,18 @@ TITLE_LINES = 2
 TAP_STEPS = 15  # steps between two taps of the hammer
 KNOCK_STEPS = 20  # steps of knocking before the title
 ROW_BRICKS, WALL_ROWS = 6, 4
+NIGHT_LIGHT = 0.55
+BAR_X, BAR_W, DAY_W = 2, 48, 7  # seven days of 6 pixels and a gap
 
 ORANGE, YELLOW, GREEN, SKY, WHITE = 0xFF7A3C, 0xFFD030, 0x40E040, 0x40C8FF, 0xFFFFFF
 BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
 STEEL, CREAM, CLOUD, WOOD = 0xA0B0C0, 0xF0E0C0, 0x707880, 0x906040
 PUPIL, SIGN_INK, RIPPLE, STAR, SLEEP = 0x180A04, 0x904010, 0xA08020, 0x9090B0, 0xC8C8FF
 
+ON_PACE, TOO_FAST, UNUSED = 0x40A050, 0xE03030, 0x383028
+
 BIG_QUESTION = ["XX.", "..X", ".X.", "...", ".X."]
+PERCENT = ["XX..X", "XX.X.", "..X..", ".X.XX", "X..XX"]
 MINI_EXCLAIM = ["XX", "XX", "XX", "..", "XX"]
 SMALL_WORDS = frozenset(["A", "AN", "AND", "FOR", "IN", "OF", "ON", "THE", "TO", "WITH"])
 
@@ -35,6 +40,8 @@ def draw(page: Page, step: int) -> Pixels:
         _overview(stage, step, page.states)
     elif isinstance(page, SessionPage):
         _session(stage, step, page)
+    elif isinstance(page, WeekPage):
+        _week(stage, step, page)
     else:
         _night(stage, step)
     return stage.pixels
@@ -173,7 +180,34 @@ def _night(stage: Stage, step: int) -> None:
     stage.dots([(2, 2), (18, 1), (31, 3)], STAR)
     stage.box(26, 0, 4, 4, CREAM)
     stage.box(25, 0, 3, 3, 0)  # cuts the moon to a crescent
-    stage.dim(0.55)
+    stage.dim(NIGHT_LIGHT)
+
+
+def _week(stage: Stage, step: int, page: WeekPage) -> None:
+    """Clawd stands on today. Green is used up to today, red is used ahead of it."""
+    used = page.used / 100
+    eyes = "closed" if used >= 1 or page.asleep else "open" if used > page.passed else "caret"
+    middle = min(WIDTH - 6, max(6, round(BAR_X + BAR_W * page.passed)))
+    stage.clawd(middle - 8, -1, eyes if page.asleep or step % MIN_STEPS else "blink")
+    digits = str(min(100, round(page.used)))
+    number_w = font.GLYPH_STEP * len(digits)
+    left = WIDTH - 1 - number_w - len(PERCENT[0]) if page.passed <= 0.5 else 1
+    for i, char in enumerate(digits):
+        stage.glyph(left + font.GLYPH_STEP * i, 1, font.GLYPHS[char], WHITE)
+    stage.glyph(left + number_w, 1, PERCENT, WHITE)
+    for x in range(BAR_W):
+        if x % DAY_W == DAY_W - 1:
+            continue
+        part = (x + 0.5) / BAR_W
+        color = UNUSED if part > used else ON_PACE if part <= page.passed else TOO_FAST
+        stage.box(BAR_X + x, 13, 1, 2, color)
+    if page.asleep:
+        rise = step // 8 % 4
+        if rise < 3:
+            letter = clawd.Z_SMALL if rise else clawd.Z_BIG
+            beside = middle + 7 if page.passed <= 0.5 else middle - 9
+            stage.glyph(beside, 6 - 2 * rise, letter, SLEEP)
+        stage.dim(NIGHT_LIGHT)
 
 
 def _house(stage: Stage, x: int, lit: bool) -> None:

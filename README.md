@@ -29,7 +29,7 @@ Both versions use the same mod in Claude Code, `mycrab`. It reads the state of y
 
 A bridge on your computer (`src/mycrab/`) takes the data from the same mod, draws the pictures and sends them to a TC002 that still runs Ulanzi's firmware. Nothing is flashed. Tested with firmware V1.0.17_2.0.4 on macOS.
 
-It shows your sessions only, not your usage limits, and has no settings page and no knob control.
+It shows your sessions and your weekly limit, and has no settings page and no knob control.
 
 | State | Scene |
 | --- | --- |
@@ -39,7 +39,8 @@ It shows your sessions only, not your usage limits, and has no settings page and
 | Done | Clawd with a happy face |
 | Idle (done for over 5 minutes) | Clawd rests beside the lit house |
 | Stopped by an error or by you | rain cloud, crossed eyes, fallen bricks |
-| No session | night, Clawd sleeps |
+| No session | your last known week, dimmed, with Clawd asleep; without one, night and Clawd sleeps |
+| Idle, weekly limit known | your week instead of the house: Clawd stands on today above seven pieces, one per day. Green is used, red is used ahead of today, the number is the part used |
 | Two or more sessions | an extra page with one small Clawd per session, up to 5 |
 
 Clawd shares the rotation with your other custom apps. He comes to the front once each time a session starts waiting for you. A session without a title yet shows no title. Open `preview/tc002-scenes.html` in a browser to see the scenes move.

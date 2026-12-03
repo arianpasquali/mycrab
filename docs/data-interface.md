@@ -66,7 +66,7 @@ The mod sends what the clock lacks with `PATCH http://<clock>/api/v1/apps/<app>/
 
 ## The bridge for Ulanzi's own firmware
 
-The bridge (`src/mycrab/`) takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` only and ignores `limits`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=mycrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=mycrab` once.
+The bridge (`src/mycrab/`) takes the same request on `127.0.0.1:8787` and answers 400 to a malformed body. It uses `sessions` and, from `limits`, the window `seven_day` if it has `resetsAt`. After `validUntil` it shows the window only while no session reports, until `resetsAt`. `done` becomes idle 5 minutes after `since`. The pictures go to `POST http://<clock>/api/custom?name=mycrab` as a 52x16 bitmap. When a session starts waiting, the bridge calls `POST /api/switchDiyApp?name=mycrab` once.
 
 ## Limits on sending
 
