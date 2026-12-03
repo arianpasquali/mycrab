@@ -40,7 +40,7 @@ It shows your sessions and your weekly limit, and has no settings page and no kn
 | Idle (done for over 5 minutes) | Clawd rests beside the lit house |
 | Stopped by an error or by you | rain cloud, crossed eyes, fallen bricks |
 | No session | your last known week, dimmed, with Clawd asleep; without one, night and Clawd sleeps |
-| Idle, weekly limit known | your week instead of the house: Clawd stands on today above seven pieces, one per day. Green is used, red is used ahead of today, the number is the part used |
+| Idle, weekly limit known | your week instead of the house: Clawd stands on today above seven pieces, one per day. Cream is used, red is used ahead of today, the number is the part used |
 | Two or more sessions | an extra page with one small Clawd per session, up to 5 |
 
 Clawd shares the rotation with your other custom apps. He comes to the front once each time a session starts waiting for you. A session without a title yet shows no title. Open `preview/tc002-scenes.html` in a browser to see the scenes move.
