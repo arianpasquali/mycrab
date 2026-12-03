@@ -3,7 +3,7 @@ from itertools import pairwise
 import pytest
 
 from mycrab import font, scenes
-from mycrab.sessions import NightPage, OverviewPage, Page, Session, SessionPage, State
+from mycrab.sessions import NightPage, OverviewPage, Page, Session, SessionPage, State, WeekPage
 from mycrab.stage import HEIGHT, TEXT_X, WIDTH, Pixels
 
 LONG_TITLE = "FIX THE LOGIN PAGE (PART 2)"
@@ -17,6 +17,12 @@ ALL_PAGES: list[Page] = [
     *(page(state, title) for state in State for title in ("", LONG_TITLE)),
     OverviewPage(tuple(State)[:5]),
     NightPage(),
+    *(
+        WeekPage(used, passed, asleep)
+        for used in (0, 26, 250)
+        for passed in (0, 0.5, 0.51, 1)
+        for asleep in (False, True)
+    ),
 ]
 
 
@@ -52,6 +58,16 @@ def test_scenes_never_flash(shown: Page) -> None:
 )
 def test_a_title_becomes_its_first_words(title: str, lines: list[str]) -> None:
     assert scenes.title_lines(title) == lines
+
+
+def test_the_week_is_red_only_ahead_of_today() -> None:
+    def count(used: float, color: int) -> int:
+        return scenes.draw(WeekPage(used, 0.5), 1).count(color)
+
+    assert count(0, scenes.ON_PACE) == count(50, scenes.TOO_FAST) == 0
+    assert count(50, scenes.ON_PACE) == count(80, scenes.ON_PACE) > 0
+    assert count(80, scenes.TOO_FAST) > count(60, scenes.TOO_FAST) > 0
+    assert count(100, scenes.UNUSED) == 0 < count(80, scenes.UNUSED)
 
 
 def test_working_shows_no_text() -> None:
