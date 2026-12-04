@@ -1,6 +1,7 @@
 """Decides which picture the clock gets at a given time. No threads, no sleeping."""
 
 import logging
+from datetime import date
 
 from mycrab import scenes
 from mycrab.clock import Clock
@@ -34,7 +35,8 @@ class Player:
             self._start_page(self._index + 1, monotonic)
         page = current[self._index % len(current)]
 
-        pixels = scenes.draw(page, int((monotonic - self._page_start) / scenes.TICK_S))
+        step = int((monotonic - self._page_start) / scenes.TICK_S)
+        pixels = scenes.draw(page, step, scenes.festive(date.fromtimestamp(now)))
         stale = monotonic - self._last_sent >= REPEAT_S
         if pixels != self._last_pixels or alert or stale:
             self._clock.show(pixels, REPEAT_S)
