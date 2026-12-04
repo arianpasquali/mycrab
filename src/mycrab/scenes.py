@@ -1,5 +1,7 @@
 """Clawd's full-screen scenes. A scene draws one step of TICK_S seconds onto a Stage."""
 
+from datetime import date
+
 from mycrab import clawd, font
 from mycrab.sessions import OverviewPage, Page, SessionPage, State, WeekPage
 from mycrab.stage import WIDTH, Pixels, Stage
@@ -22,6 +24,17 @@ BRICK, BRICK_DARK, DOOR, WINDOW_OFF = 0xB04830, 0x8A3826, 0x503018, 0x302818
 STEEL, CREAM, WOOD = 0xA0B0C0, 0xF0E0C0, 0x906040
 PUPIL, SIGN_INK, RIPPLE, STAR, SLEEP = 0x180A04, 0x904010, 0xA08020, 0x9090B0, 0xC8C8FF
 
+XMAS_RED, PINE, PINE_DARK, TRUNK, SNOW, FLAKE = (
+    0xD02828,
+    0x2E8B3E,
+    0x206830,
+    0x704020,
+    0xC8D0DC,
+    0x8890A8,
+)
+FLAKES = [(3, 0), (11, 5), (19, 9), (27, 2), (35, 12), (43, 7), (49, 3)]
+BULBS = [XMAS_RED, YELLOW, PINE, 0x40A0FF]
+
 ON_PACE, TOO_FAST, UNUSED = 0xC8B890, 0xE03030, 0x383028
 
 BIG_QUESTION = ["XX.", "..X", ".X.", "...", ".X."]
@@ -36,8 +49,13 @@ def page_steps(page: Page) -> int:
     return KNOCK_STEPS + READ_STEPS if waiting else PAGE_STEPS
 
 
-def draw(page: Page, step: int) -> Pixels:
-    stage = Stage()
+def festive(day: date) -> bool:
+    """December up to Epiphany: Christmas on the clock."""
+    return day.month == 12 or (day.month == 1 and day.day <= 6)
+
+
+def draw(page: Page, step: int, festive: bool = False) -> Pixels:
+    stage = Stage(festive)
     if isinstance(page, OverviewPage):
         _overview(stage, step, page.states)
     elif isinstance(page, SessionPage):
@@ -64,7 +82,7 @@ def _session(stage: Stage, step: int, page: SessionPage) -> None:
         case State.ASK:
             _ask(stage, step)
         case State.DONE:
-            _done(stage)
+            _done(stage, step)
         case State.IDLE:
             _idle(stage, step)
         case State.FAIL:
@@ -106,6 +124,7 @@ def _work(stage: Stage, step: int, worked: float) -> None:
     if swing == 10:
         stage.dots([(19, 8), (20, 10), (19, 12)], YELLOW)
     _wall(stage, worked)
+    _snow(stage, step)
 
 
 def _wall(stage: Stage, worked: float) -> None:
@@ -117,8 +136,12 @@ def _wall(stage: Stage, worked: float) -> None:
         down -= max(0, 3 - int((worked - 60 * ROW_BRICKS * top) / TICK_S))
     for row in range(max(0, top - WALL_ROWS), top + 1):
         for col in range(newest % ROW_BRICKS + 1 if row == top else ROW_BRICKS):
-            color = BRICK if (col + row) % 2 else BRICK_DARK
-            stage.box(21 + col * 5 + row % 2, 13 - 3 * row + down, 4, 2, color)
+            x, y = 21 + col * 5 + row % 2, 13 - 3 * row + down
+            if stage.festive:  # a present with a ribbon
+                stage.box(x, y, 4, 2, XMAS_RED if (col + row) % 2 else PINE)
+                stage.box(x + 1, y, 1, 2, YELLOW)
+            else:
+                stage.box(x, y, 4, 2, BRICK if (col + row) % 2 else BRICK_DARK)
 
 
 def _knock(stage: Stage, step: int) -> None:
@@ -150,14 +173,25 @@ def _ask(stage: Stage, step: int) -> None:
         stage.box(38 + 4 * i, 13, 2, 2, YELLOW)
 
 
-def _done(stage: Stage) -> None:
-    """Only a happy Clawd."""
-    stage.clawd(18, 2, "caret")
+def _done(stage: Stage, step: int) -> None:
+    """A happy Clawd; at Christmas beside a little tree."""
+    if not stage.festive:
+        stage.clawd(18, 2, "caret")
+        return
+    stage.clawd(8, 2, "caret")
+    for row in range(8):
+        width = 1 + 2 * ((row + 1) // 2)
+        stage.box(39 - width // 2, 4 + row, width, 1, PINE if row % 2 else PINE_DARK)
+    stage.box(38, 12, 3, 3, TRUNK)
+    stage.glyph(38, 1, [".X.", "XXX", ".X."], YELLOW)
+    for i, (x, y) in enumerate([(38, 7), (41, 9), (37, 10), (40, 6), (42, 11)]):
+        stage.dot(x, y, BULBS[(i + step // 10) % 3])
 
 
 def _idle(stage: Stage, step: int) -> None:
-    _house(stage, 32, lit=True)
+    _house(stage, 32, lit=True, step=step)
     stage.clawd(12, 2, "caret" if step % BLINK_STEPS else "blink")
+    _snow(stage, step)
 
 
 def _fail(stage: Stage, step: int) -> None:
@@ -173,7 +207,7 @@ def _fail(stage: Stage, step: int) -> None:
 
 def _night(stage: Stage, step: int) -> None:
     """No session: the light is off and Clawd sleeps."""
-    _house(stage, 34, lit=False)
+    _house(stage, 34, lit=False, step=step)
     stage.clawd(8, 3, "closed")
     rise = step // 8 % 4
     if rise < 3:
@@ -182,6 +216,7 @@ def _night(stage: Stage, step: int) -> None:
     stage.dots([(2, 2), (18, 1), (31, 3)], STAR)
     stage.box(26, 0, 4, 4, CREAM)
     stage.box(25, 0, 3, 3, 0)  # cuts the moon to a crescent
+    _snow(stage, step)
     stage.dim(NIGHT_LIGHT)
 
 
@@ -212,13 +247,35 @@ def _week(stage: Stage, step: int, page: WeekPage) -> None:
         stage.dim(NIGHT_LIGHT)
 
 
-def _house(stage: Stage, x: int, lit: bool) -> None:
+def _snow(stage: Stage, step: int) -> None:
+    """At Christmas: a few slow flakes behind everything, and snow on the ground."""
+    if not stage.festive:
+        return
+    for i, (fx, start) in enumerate(FLAKES):
+        x, y = fx + (step // 12 + i) % 2, (start + step // 4) % 16
+        if stage.pixels[y * WIDTH + x] == 0:
+            stage.dot(x, y, FLAKE)
+    for x in range(WIDTH):
+        if stage.pixels[15 * WIDTH + x] == 0:
+            stage.dot(x, 15, SNOW)
+
+
+def _house(stage: Stage, x: int, lit: bool, step: int = 0) -> None:
     stage.box(x, 9, 15, 7, BRICK)
     for row in range(5):
         stage.box(x + 5 - row, 4 + row, 5 + 2 * row, 1, BRICK_DARK)
     stage.box(x + 11, 3, 2, 6, BRICK_DARK)
     stage.box(x + 2, 11, 3, 3, YELLOW if lit else WINDOW_OFF)
     stage.box(x + 9, 11, 3, 5, DOOR)
+    if not stage.festive:
+        return
+    for row in range(5):  # snow on the roof
+        stage.dots([(x + 5 - row, 4 + row), (x + 9 + row, 4 + row)], WHITE)
+    stage.box(x + 5, 4, 5, 1, WHITE)
+    stage.box(x + 11, 3, 2, 1, WHITE)
+    for k in range(0, 15, 2):  # lights under the roof
+        stage.dot(x + k, 9, BULBS[(k // 2 + step // 10) % 4] if (k // 2 + step // 10) % 3 else WOOD)
+    stage.box(x + 9, 12, 3, 1, PINE)  # a wreath on the door
 
 
 def _overview(stage: Stage, step: int, states: tuple[State, ...]) -> None:
@@ -238,9 +295,12 @@ def _mini(stage: Stage, x: int, state: State, step: int) -> None:
         stage.box(x + 4, y + 1, 2, 1, 0)
     else:
         stage.dots([(x + 2, y + 1), (x + 5, y + 1)], 0)
+    if stage.festive:
+        stage.mini_hat(x, y)
+    top = y - 2 if stage.festive else y  # the tick and the drop go above the hat
     match state:
         case State.FAIL:
-            stage.box(x + 3, y - 4, 2, 3, SKY)
+            stage.box(x + 3, top - 4, 2, 3, SKY)
         case State.WAIT:
             stage.glyph(x + 3, 0, MINI_EXCLAIM, YELLOW)
         case State.ASK:
@@ -248,4 +308,6 @@ def _mini(stage: Stage, x: int, state: State, step: int) -> None:
         case State.WORK:
             stage.box(x + 7, y - 2 + 2 * (half % 2), 2, 2, STEEL)
         case State.DONE:
-            stage.dots([(x + 3, y - 3), (x + 4, y - 2), (x + 5, y - 3), (x + 6, y - 4)], GREEN)
+            stage.dots(
+                [(x + 3, top - 3), (x + 4, top - 2), (x + 5, top - 3), (x + 6, top - 4)], GREEN
+            )

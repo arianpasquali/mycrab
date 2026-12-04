@@ -1,3 +1,4 @@
+from datetime import date
 from itertools import pairwise
 
 import pytest
@@ -68,6 +69,34 @@ def test_the_week_is_red_only_ahead_of_today() -> None:
     assert count(50, scenes.ON_PACE) == count(80, scenes.ON_PACE) > 0
     assert count(80, scenes.TOO_FAST) > count(60, scenes.TOO_FAST) > 0
     assert count(100, scenes.UNUSED) == 0 < count(80, scenes.UNUSED)
+
+
+@pytest.mark.parametrize(
+    ("day", "festive"),
+    [
+        (date(2026, 11, 30), False),
+        (date(2026, 12, 1), True),
+        (date(2027, 1, 6), True),
+        (date(2027, 1, 7), False),
+    ],
+)
+def test_christmas_is_for_december_up_to_epiphany(day: date, festive: bool) -> None:
+    assert scenes.festive(day) is festive
+
+
+@pytest.mark.parametrize("shown", ALL_PAGES, ids=str)
+def test_christmas_never_flashes(shown: Page) -> None:
+    levels = [brightness(scenes.draw(shown, step, festive=True)) for step in range(80)]
+    if not (isinstance(shown, SessionPage) and shown.session.title):
+        assert all(abs(a - b) < 0.05 for a, b in pairwise(levels))
+    knocking = isinstance(shown, SessionPage) and shown.state is State.WAIT  # Clawd up close
+    assert (scenes.draw(shown, 3, festive=True) == scenes.draw(shown, 3)) is knocking
+
+
+def test_at_christmas_the_wall_is_presents_in_the_snow() -> None:
+    plain, festive = (scenes.draw(page(State.WORK), 3, festive=f) for f in (False, True))
+    assert scenes.BRICK in plain and scenes.SNOW not in plain
+    assert scenes.BRICK not in festive and scenes.PINE in festive and scenes.SNOW in festive
 
 
 def test_working_shows_no_text() -> None:

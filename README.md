@@ -43,6 +43,8 @@ It shows your sessions and your weekly limit, and has no settings page and no kn
 | All sessions idle, weekly limit known | your week, for 20 seconds every 10 minutes: Clawd stands on today above seven pieces, one per day. Cream is used, red is used ahead of today, the number is the part used |
 | Two or more sessions | one page with a small Clawd per session, up to 5, instead of a page for each. A session that needs you still gets its own page |
 
+From 1 December to 6 January Clawd wears a Santa hat, builds with presents, and snow falls. Finished sessions get a little tree.
+
 Clawd shares the rotation with your other custom apps. Each page stays 20 seconds; the page of a session that needs you stays about 7. He comes to the front once each time a session starts waiting for you. A session without a title yet shows no title. Open `preview/tc002-scenes.html` in a browser to see the scenes move.
 
 ### Set it up
